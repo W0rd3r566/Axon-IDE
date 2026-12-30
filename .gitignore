@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+.idea/
+local.properties
+**/build/
+**/node_modules/
+app/src/main/assets/generated/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.p12
+*.pass
+*.pem
+.env*
