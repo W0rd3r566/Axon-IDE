@@ -1,0 +1,85 @@
+name: Axon Android
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, e.g. v0.1.0 (empty for build only)"
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Set version
+        id: version
+        env:
+          REQUEST: ${{ inputs.version }}
+        run: |
+          tag="$REQUEST"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          if [[ -n "$tag" ]]; then
+            [[ "$tag" =~ ^v(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || exit 1
+            code=$((BASH_REMATCH[1]*10000+BASH_REMATCH[2]*100+BASH_REMATCH[3]))
+            echo "AXON_VERSION=${tag#v}" >> "$GITHUB_ENV"
+            echo "AXON_CODE=$code" >> "$GITHUB_ENV"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+      - run: npm ci --no-audit && npm run build
+        working-directory: web
+      - run: ./gradlew testReleaseUnitTest assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+  release:
+    if: needs.build.outputs.tag != '' && github.event_name != 'pull_request' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+      - name: Sign release
+        env:
+          KEY_B64: ${{ secrets.AXON_KEY_B64 }}
+          STORE_PASS: ${{ secrets.AXON_STORE_PASS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEY_B64:?Set AXON_KEY_B64 first}" "${STORE_PASS:?Set AXON_STORE_PASS first}"
+          trap 'rm -f "$RUNNER_TEMP/axon.p12"' EXIT
+          printf %s "$KEY_B64" | base64 -d > "$RUNNER_TEMP/axon.p12"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" sign --ks "$RUNNER_TEMP/axon.p12" --ks-key-alias axon --ks-pass env:STORE_PASS --out Axon-IDE.apk app-release-unsigned.apk
+          "$signer" verify --print-certs Axon-IDE.apk | grep -F 'certificate SHA-256 digest: a34719c697d91024ed814acd5d45768cdc2609b2b272dca99a5c3f9f386970d9'
+          sha256sum Axon-IDE.apk > Axon-IDE.apk.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          gh release create "$TAG" Axon-IDE.apk Axon-IDE.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Axon IDE $TAG" --generate-notes

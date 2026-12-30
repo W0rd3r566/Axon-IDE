@@ -1,0 +1,23 @@
+<!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{background:#101318;color:#a6f1c9;font:15px monospace;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}small{color:#9baac0}.error{color:#ffb4ab}</style>
+<body><script>
+function execute(ext,source){
+  document.body.replaceChildren()
+  let worker = new Worker("worker.js"), count=0
+  function line(text,css=""){
+    const node=document.createElement(css==="info"?"small":"div")
+    node.textContent=text;node.className=css;document.body.appendChild(node)
+  }
+  function finish(msg){
+    worker.terminate();clearTimeout(timer);line(msg||"Готово",msg?"error":"info")
+  }
+  let timer=setTimeout(()=>finish("Лимит выполнения 8 секунд"),8000)
+  worker.onerror=e=>finish(e.message)
+  worker.onmessage=({data})=>{
+    if(++count>510)return finish("Достигнут лимит вывода")
+    if(data?.done)return finish(data.error)
+    if(data?.text!==undefined)line(String(data.text).slice(0,2000))
+  }
+  worker.postMessage({ext,source})
+}
+</script></body>
