@@ -97,13 +97,52 @@ val samples = linkedMapOf(
         }
     """.trimIndent()
 )
-val starters = linkedMapOf("Web" to samples,
-    "Python" to mapOf("main.py" to "for i in range(1, 6):\n    print(i ** 2)\n"),
-    "JS" to mapOf("main.js" to "console.log('Привет из Axon!')\n"),
-    "Lua" to mapOf("main.lua" to "for i = 1, 5 do\n  print(i * i)\nend\n"),
+// A v0.1 demo is only retired if every file still matches the shipped bytes.
+fun Projects.retireDemo(): Boolean {
+    val old = base.child("Orbit")
+    val files = old.listFiles() ?: return false
+    if (files.size != samples.size || files.any { f ->
+        val original = samples[f.name]
+        original == null || !f.isFile || f.length() != original.toByteArray().size.toLong() ||
+            !original.toByteArray().contentEquals(f.readBytes())
+    }) return false
+    val backup = File(base, ".orbit-0.1")
+    return !backup.exists() && old.renameTo(backup)
+}
+
+val starters = linkedMapOf(
+    "Web" to linkedMapOf(
+        "index.html" to """
+            <!doctype html>
+            <html lang="ru">
+            <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Главная</title>
+              <link rel="stylesheet" href="style.css">
+            </head>
+            <body>
+              <h1>Привет, мир!</h1>
+              <script src="app.js"></script>
+            </body>
+            </html>
+        """.trimIndent(),
+        "style.css" to "body { font: 16px system-ui; padding: 1rem; }\n",
+        "app.js" to ""
+    ),
+    "Python" to mapOf("main.py" to "print('Привет, мир!')\n"),
+    "JavaScript" to mapOf("main.js" to "console.log('Привет, мир!')\n"),
+    "Lua" to mapOf("main.lua" to "print('Привет, мир!')\n"),
     "Kotlin" to mapOf("Main.kt" to "fun main() {\n    println(\"Привет!\")\n}\n"),
-    "Текст" to mapOf("README.md" to "# Проект\n")
+    "Java" to mapOf("Main.java" to "public class Main {\n    public static void main(String[] args) {}\n}\n"),
+    "TypeScript" to mapOf("main.ts" to ""),
+    "Go" to mapOf("main.go" to "package main\n\nfunc main() {\n}\n"),
+    "C++" to mapOf("main.cpp" to "int main() {\n    return 0;\n}\n"),
+    "Rust" to mapOf("main.rs" to "fn main() {\n}\n"),
+    "JSON" to mapOf("data.json" to "{}\n"),
+    "Markdown" to mapOf("README.md" to "# Проект\n")
 )
+
 fun File.paths() = walkTopDown().filter { it.isFile && !it.name.startsWith(".axon-") }
     .map { it.relativeTo(this).invariantSeparatorsPath }.toList().sortedWith(
         compareBy<String> { listOf("index.html","main.py","main.js","main.lua").indexOf(it).let { i -> if(i<0) 4 else i } }.thenBy { it }

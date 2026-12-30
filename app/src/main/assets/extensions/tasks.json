@@ -1,0 +1,15 @@
+{
+  "id": "axon.tasks",
+  "name": "TODO Lens",
+  "version": "1.0.0",
+  "description": "Подсветка TODO, FIXME и BUG в коде. Список задач с номерами строк.",
+  "commands": [
+    {
+      "title": "Список задач",
+      "run": "return text.split('\\n').map((line,i) => /\\b(TODO|FIXME|BUG)\\b/.test(line) ? (i+1)+'  '+line.trim() : '').filter(Boolean).join('\\n') || 'Нет задач'",
+      "scope": "info",
+      "ext": "*"
+    }
+  ],
+  "snippets": []
+}

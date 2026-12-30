@@ -1,0 +1,27 @@
+{
+  "id": "axon.markdown",
+  "name": "Markdown Writer",
+  "version": "1.0.0",
+  "description": "Оформление выделения и оглавление из заголовков.",
+  "commands": [
+    {
+      "title": "Жирный текст",
+      "run": "return '**' + text + '**'",
+      "scope": "selection",
+      "ext": "md"
+    },
+    {
+      "title": "Оглавление",
+      "run": "return text.split('\\n').filter(l=>/^#{1,6} /.test(l)).join('\\n') || 'Нет заголовков'",
+      "scope": "info",
+      "ext": "md"
+    }
+  ],
+  "snippets": [
+    {
+      "ext": "md",
+      "label": "link",
+      "body": "[${1:Текст}](${2:https://})"
+    }
+  ]
+}

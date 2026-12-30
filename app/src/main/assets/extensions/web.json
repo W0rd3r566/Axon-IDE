@@ -1,0 +1,47 @@
+{
+  "id": "axon.web",
+  "name": "Web Kit",
+  "version": "1.0.0",
+  "description": "Команды HTML и шаблоны для CSS и JavaScript.",
+  "commands": [
+    {
+      "title": "Обернуть в div",
+      "run": "return '<div>' + text + '</div>'",
+      "scope": "selection",
+      "ext": "html"
+    },
+    {
+      "title": "Экранировать HTML",
+      "run": "return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')",
+      "scope": "selection",
+      "ext": "*"
+    }
+  ],
+  "snippets": [
+    {
+      "ext": "js",
+      "label": "log",
+      "body": "console.log(${1:value})"
+    },
+    {
+      "ext": "ts",
+      "label": "log",
+      "body": "console.log(${1:value})"
+    },
+    {
+      "ext": "html",
+      "label": "div",
+      "body": "<div>${1:text}</div>"
+    },
+    {
+      "ext": "html",
+      "label": "button",
+      "body": "<button type=\"button\">${1:Текст}</button>"
+    },
+    {
+      "ext": "css",
+      "label": "flex",
+      "body": "display: flex;\nalign-items: center;\njustify-content: center;"
+    }
+  ]
+}

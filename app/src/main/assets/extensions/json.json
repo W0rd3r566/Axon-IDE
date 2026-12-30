@@ -1,0 +1,27 @@
+{
+  "id": "axon.json",
+  "name": "JSON Studio",
+  "version": "1.0.0",
+  "description": "Форматирование, сжатие и проверка JSON.",
+  "commands": [
+    {
+      "title": "Форматировать JSON",
+      "run": "return JSON.stringify(JSON.parse(text), null, 2)",
+      "scope": "auto",
+      "ext": "json"
+    },
+    {
+      "title": "Сжать JSON",
+      "run": "return JSON.stringify(JSON.parse(text))",
+      "scope": "auto",
+      "ext": "json"
+    },
+    {
+      "title": "Проверить синтаксис JSON",
+      "run": "JSON.parse(text); return 'Ошибок в синтаксисе нет.'",
+      "scope": "info",
+      "ext": "json"
+    }
+  ],
+  "snippets": []
+}

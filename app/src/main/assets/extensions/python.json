@@ -1,0 +1,31 @@
+{
+  "id": "axon.python",
+  "name": "Python Kit",
+  "version": "1.0.0",
+  "description": "Быстрые вставки для Python и команды с выделением.",
+  "commands": [
+    {
+      "title": "Обернуть в try / except",
+      "run": "return 'try:\\n    ' + text.replaceAll('\\n', '\\n    ') + '\\nexcept Exception as exc:\\n    print(exc)'",
+      "scope": "selection",
+      "ext": "py"
+    }
+  ],
+  "snippets": [
+    {
+      "ext": "py",
+      "label": "pr",
+      "body": "print(${1:value})"
+    },
+    {
+      "ext": "py",
+      "label": "def",
+      "body": "def ${1:name}(${2}):\n\t${3:pass}"
+    },
+    {
+      "ext": "py",
+      "label": "main",
+      "body": "if __name__ == \"__main__\":\n\t${1:main()}"
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "id": "axon.lines",
+  "name": "Line Tools",
+  "version": "1.0.0",
+  "description": "Сортировка строк, удаление дублей и лишних пробелов.",
+  "commands": [
+    {
+      "title": "Сортировать строки",
+      "run": "return text.split('\\n').sort((a,b)=>a.localeCompare(b)).join('\\n')",
+      "scope": "auto",
+      "ext": "*"
+    },
+    {
+      "title": "Убрать повторяющиеся строки",
+      "run": "return [...new Set(text.split('\\n'))].join('\\n')",
+      "scope": "auto",
+      "ext": "*"
+    },
+    {
+      "title": "Убрать пробелы в концах строк",
+      "run": "return text.replace(/[ \\t]+$/gm,'')",
+      "scope": "auto",
+      "ext": "*"
+    },
+    {
+      "title": "Статистика файла",
+      "run": "return 'Строк: ' + text.split('\\n').length + '\\nСлов: ' + (text.match(/\\S+/g)||[]).length + '\\nСимволов: ' + [...text].length",
+      "scope": "info",
+      "ext": "*"
+    }
+  ],
+  "snippets": []
+}

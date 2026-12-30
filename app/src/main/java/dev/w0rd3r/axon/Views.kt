@@ -48,7 +48,7 @@ private fun mime(file:String)=when(file.substringAfterLast('.').lowercase()){
 private fun web(s:Session,project:File?,ready:(WebView)->Unit):WebView {
     val host=if(project==null)"editor.axon.invalid" else "preview.axon.invalid"
     return WebView(s.ctx).apply {
-        setBackgroundColor(if(s.black)0xff000000.toInt() else 0xff121519.toInt())
+        setBackgroundColor(hex(s.look.ink.first()).toArgb())
         settings.apply{
             javaScriptEnabled=true
             allowFileAccess=false
@@ -85,8 +85,33 @@ class Buffer(val s:Session,val dir:File) {
     var savingError by mutableStateOf("")
     val view=web(s,null){ready=true}
     val prefsKey="last/${dir.name}"
+    var taskId=0
+    var command by mutableStateOf<Action?>(null)
+    var result by mutableStateOf<String?>(null)
+    var success by mutableStateOf(false)
+    fun preview(action:Action){
+        command=action
+        result=null
+        success=false
+        taskId++
+        view.evaluateJavascript("editor.preview($taskId,${JSONObject.quote(action.scope)},${JSONObject.quote(action.run)})",null)
+    }
+    fun discard(){
+        taskId++
+        command=null
+        result=null
+        view.evaluateJavascript("editor.discard()",null)
+    }
+    fun applyCommand(){
+        view.evaluateJavascript("editor.apply($taskId)"){ok->
+            if(ok!="true")s.toast("Файл изменился. Повтори команду")
+        }
+    }
     init {
         view.addJavascriptInterface(object{
+            @JavascriptInterface fun preview(id:Int,ok:Boolean,message:String){
+                view.post{if(id==taskId){success=ok;result=message}}
+            }
             @JavascriptInterface fun save(name:String,text:String){
                 runCatching{
                     val file=dir.child(name)
@@ -149,7 +174,7 @@ class Buffer(val s:Session,val dir:File) {
                 Glyph(icons.Refresh,"Повторить"){logs="";window.reload()}
             }
             AndroidView({window},Modifier.fillMaxWidth().weight(1f))
-            if(show)Text(logs.ifEmpty{"Нет сообщений"},Modifier.fillMaxWidth().height(160.dp).verticalScroll(rememberScrollState()).padding(12.dp),fontFamily=FontFamily.Monospace)
+            if(show)Text(logs.ifEmpty{"Нет сообщений"},Modifier.fillMaxWidth().height(160.dp).verticalScroll(rememberScrollState()).padding(12.dp),fontFamily=mono)
         }
     }
 }
@@ -199,7 +224,11 @@ class Buffer(val s:Session,val dir:File) {
         Column(Modifier.fillMaxSize()){
             Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically){
                 Glyph(icons.Menu,"Файлы"){hide();panel="files"}
-                Column(Modifier.weight(1f)){Text(dir.name,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Sub("Локально")}
+                Column(Modifier.weight(1f)){Text(dir.name,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Sub(displayNamesForFile(b.path))}
+                if(b.ready && b.path.isNotEmpty())Glyph(icons.Extension,"Команды плагинов"){
+                    keyboard?.hide()
+                    panel="extensions"
+                }
                 Glyph(icons.AutoAwesome,"Ассистент"){hide();b.flush{
                     source=if(b.path.isEmpty())"" else dir.child(b.path).sourceText()
                     panel="ai"
@@ -224,10 +253,14 @@ class Buffer(val s:Session,val dir:File) {
                     val active=b.path==name
                     Column{
                         Row(Modifier.height(43.dp).clickable{if(!active)b.open(name)}.padding(start=12.dp,end=6.dp),verticalAlignment=Alignment.CenterVertically){
+                            Logo(language(name),18.dp)
+                            Spacer(Modifier.width(6.dp))
                             Text(name.substringAfterLast('/'),fontSize=14.sp,color=if(active)colors.primary else Muted,fontWeight=FontWeight.Medium)
                             if(active && b.tabs.size>1)Icon(icons.Close,"Закрыть вкладку",Modifier.padding(start=8.dp).size(23.dp).clickable{b.flush{b.tabs.remove(name);b.open(b.tabs.last())}})
                         }
-                        if(active)Box(Modifier.height(2.dp).width(86.dp).background(colors.primary))
+                        AnimatedVisibility(active,enter=expandHorizontally(expandFrom=Alignment.Start),exit=shrinkHorizontally()){
+                            Box(Modifier.height(2.dp).width(86.dp).background(colors.primary))
+                        }
                     }
                 }
             }
@@ -239,7 +272,7 @@ class Buffer(val s:Session,val dir:File) {
                 Sub(b.cursor)
             }
             if(terminal){
-                Text(log,Modifier.fillMaxWidth().height(94.dp).verticalScroll(rememberScrollState()).padding(8.dp),fontFamily=FontFamily.Monospace,fontSize=13.sp,color=Mint)
+                Text(log,Modifier.fillMaxWidth().height(94.dp).verticalScroll(rememberScrollState()).padding(8.dp),fontFamily=mono,fontSize=13.sp,color=colors.primary)
                 Row(verticalAlignment=Alignment.CenterVertically){
                     OutlinedTextField(cmd,{cmd=it},Modifier.weight(1f),singleLine=true,prefix={Text("> ")})
                     Glyph(icons.Send,"Выполнить"){
@@ -249,21 +282,31 @@ class Buffer(val s:Session,val dir:File) {
                         }}
                     }
                 }
-            }else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(5.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
+            }else if(s.look.keys) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(5.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                 listOf("Tab","<",">","/","=","\"","{","}","←","→","(",")","[","]",";","'"," :","_").forEach{key->
                     Box(Modifier.background(colors.surfaceContainer,RoundedCornerShape(10.dp)).clickable{
-                        when(key){"←"->b.act("left");"→"->b.act("right");else->b.act("insert",if(key=="Tab")"  " else key.trim())}
+                        when(key){"←"->b.act("left");"→"->b.act("right");else->b.act("insert",if(key=="Tab")" ".repeat(s.look.tab) else key.trim())}
                     }.size(if(key=="Tab")48.dp else 34.dp,37.dp),contentAlignment=Alignment.Center){Text(key)}
                 }
             }
         }
-        if(run!="")Output(s,dir,run){run=""}
+        AnimatedContent(run,transitionSpec={
+            if(s.look.still) EnterTransition.None togetherWith ExitTransition.None else (fadeIn()+slideInVertically{it/10}) togetherWith fadeOut()
+        },label="output"){target->
+            if(target!="")Output(s,dir,target){run=""}
+        }
     }
     val close={panel=""}
     when(panel){
+        "extensions"->CommandPalette(b,close)
         "files"->Popup("Файлы",close){
             TextButton({panel="new"}){Icon(icons.Add,null);Text("Новый файл")}
-            paths.forEach{p->Text(p,Modifier.fillMaxWidth().clickable{if(p!=b.path)b.open(p);close()}.padding(vertical=8.dp),color=if(p==b.path)colors.primary else Color.White)}
+            paths.forEach{p->
+                Row(Modifier.fillMaxWidth().clickable{if(p!=b.path)b.open(p);close()}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+                    Logo(language(p),21.dp)
+                    Text(p,Modifier.padding(start=12.dp),color=if(p==b.path)colors.primary else colors.onSurface)
+                }
+            }
             TextButton({close();b.flush{s.open(null)}}){Text("К проектам")}
         }
         "new"->Popup("Новый файл",close){

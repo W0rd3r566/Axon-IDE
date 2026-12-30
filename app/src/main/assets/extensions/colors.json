@@ -1,0 +1,15 @@
+{
+  "id": "axon.colors",
+  "name": "Color Lens",
+  "version": "1.0.0",
+  "description": "Цвета HEX рядом с кодом и палитра текущего файла.",
+  "commands": [
+    {
+      "title": "Показать палитру HEX",
+      "run": "return [...new Set(text.match(/#(?:[\\da-f]{8}|[\\da-f]{6}|[\\da-f]{3,4})\\b/gi))].join('\\n') || 'Цвета HEX не найдены'",
+      "scope": "info",
+      "ext": "*"
+    }
+  ],
+  "snippets": []
+}

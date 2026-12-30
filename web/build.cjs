@@ -16,3 +16,13 @@ for (let dep of Object.keys(require("./package-lock.json").packages)) {
   credits.push(meta.name+" "+meta.version+" "+meta.license+"\n"+(file?fs.readFileSync(dep+"/"+file,"utf8"):""))
 }
 fs.writeFileSync(dir+"licenses.txt",credits.join("\n\n"))
+
+// Devicon v2.17.0, pinned SVGs from devicons/devicon@54cfe13ac10eaa1ef817a343ab0a9437eb3c2e08
+const {Resvg}=require('@resvg/resvg-js')
+fs.mkdirSync(dir+'icons',{recursive:true})
+for(const svg of fs.readdirSync('devicon').filter(f=>f.endsWith('.svg'))){
+  const renderer=new Resvg(fs.readFileSync('devicon/'+svg),{fitTo:{mode:'width',value:144}})
+  fs.writeFileSync(dir+'icons/'+svg.replace('.svg','.png'), renderer.render().asPng())
+}
+fs.appendFileSync(dir+'licenses.txt',"\n\nDevicon 2.17.0 • https://github.com/devicons/devicon\n"+fs.readFileSync('devicon/LICENSE','utf8'))
+fs.appendFileSync(dir+'licenses.txt',"\n\n"+fs.readFileSync('../app/src/main/assets/google-sans-ofl.txt','utf8'))

@@ -48,13 +48,20 @@ import java.io.File
     val p=s.prefs
     fun save(k:String,v:Boolean){p.edit().putBoolean(k,v).apply()}
     Column(verticalArrangement=Arrangement.spacedBy(7.dp)){
-        if(Build.VERSION.SDK_INT>=31)Toggle("Цвета обоев",s.dynamic){s.dynamic=it;save("monet",it)}
-        Toggle("AMOLED",s.black){s.black=it;save("black",it)}
+        Options(listOf("Вид","Код","ИИ","Версия"),s.settingsPage){s.settingsPage=it}
+        Spacer(Modifier.height(3.dp))
+        if(s.settingsPage<=1) AppearancePanel(s,s.settingsPage==1)
+        if(s.settingsPage==1){
         Toggle("Перенос строк",s.wrap){s.wrap=it;save("wrap",it)}
         Toggle("Автодополнение",s.complete){s.complete=it;save("complete",it)}
         Text("JetBrains Mono  ·  ${s.size} px")
         Slider(s.size.toFloat(),{s.size=it.toInt();p.edit().putInt("size",s.size).apply()},valueRange=11f..22f,steps=10)
-        HorizontalDivider()
+        }
+        if(s.settingsPage<=1)TextButton({
+            s.look=Look();s.size=14;s.wrap=true;s.complete=true
+            p.edit().putInt("size",14).putBoolean("wrap",true).putBoolean("complete",true).apply()
+        }){Text("Вернуть оформление Axon")}
+        if(s.settingsPage==2){
         Title("Подключение ИИ")
         Sub("API с поддержкой Chat Completions. При смене адреса введи ключ заново.")
         var url by remember{mutableStateOf(p.getString("url",ENDPOINT)!!)}
@@ -78,24 +85,14 @@ import java.io.File
             }){Text("Сохранить")}
             if(stored)TextButton({p.edit().remove("secret").apply();stored=false}){Text("Убрать ключ")}
         }
-        HorizontalDivider()
+        }
+        if(s.settingsPage==3){
         Title("Axon IDE ${BuildConfig.VERSION_NAME}")
         Toggle("Проверять раз в сутки",s.auto){s.auto=it;save("auto",it)}
         OutlinedButton({s.check(true)}){Text("Проверить обновления")}
         TextButton({s.dialog="credits"}){Text("Библиотеки и лицензии")}
-    }
-}
-@Composable fun Plugins(s:Session) {
-    val pick=rememberLauncherForActivityResult(OpenDocument()){uri->if(uri!=null)s.task({
-        snippets(s.ctx.contentResolver.openInputStream(uri)!!.use{it.bounded(200000)}.decodeToString()).toString()
-    }){s.pack=it;s.prefs.edit().putString("pack",it).apply()}}
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Toggle("Сниппеты кода",s.enabled){s.enabled=it;s.prefs.edit().putBoolean("enabled",it).apply()}
-        Sub("Встроенные подсказки для HTML, Kotlin, JS и Python. Можно подключить свой набор в JSON. Новый набор заменит предыдущий.")
-        Text("Загружено шаблонов • ${JSONArray(s.pack).length()}")
-        Button({pick.launch(arrayOf("*/*"))}){Text("Импорт JSON")}
-        Text("""[{"ext":"js", "label":"hello", "body":"console.log('Hi')"}]""",Modifier.background(Panel,curve).padding(18.dp),fontFamily=FontFamily.Monospace)
-        if(s.pack!="[]") TextButton({s.pack="[]";s.prefs.edit().remove("pack").apply()}){Text("Отключить свой набор")}
+        TextButton({s.ctx.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/$REPO")))}){Logo("github",20.dp);Text("  GitHub")}
+        }
     }
 }
 @Composable fun Assistant(s:Session,src:String?,apply:((String)->Unit)?) {
@@ -109,7 +106,8 @@ import java.io.File
     val model=s.prefs.getString("model","gpt-4.1-mini")!!
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text(model,color=colors.primary,fontWeight=FontWeight.Bold)
-        Sub("Запрос отправится на $url. API меняется в настройках.")
+        Sub("Запрос отправится на $url.")
+        if(src==null)TextButton({s.settingsPage=2;s.page=3}){Text("Настроить модель и API")}
         if(src!=null){
             Toggle("Приложить весь файл",attach){attach=it;edit=false;answer=""}
             if(attach)Toggle("Предложить правку",edit){edit=it;answer=""}
@@ -130,7 +128,7 @@ import java.io.File
         },enabled=prompt.isNotBlank() && !busy){Text(if(busy)"Думаю…" else "Отправить")}
         if(answer.isNotBlank()){
             androidx.compose.foundation.text.selection.SelectionContainer{
-                Text(answer,Modifier.fillMaxWidth().background(Panel,curve).padding(14.dp),fontFamily=if(edit)FontFamily.Monospace else FontFamily.Default)
+                Text(answer,Modifier.fillMaxWidth().background(colors.surfaceContainer,curve).padding(14.dp),fontFamily=if(edit)mono else MaterialTheme.typography.bodyMedium.fontFamily)
             }
             if(edit && apply!=null)Button({apply(answer)}){Text("Заменить файл этим кодом")}
         }
@@ -152,11 +150,23 @@ import java.io.File
     var name by remember(s.dialog){mutableStateOf("")}
     var type by remember{mutableStateOf("Web")}
     when(s.dialog){
+        "docs"->Popup("Как создать плагин",close){
+            Text("Нажми «Создать с ИИ» или вставь JSON через кнопку кода. Для ИИ задай адрес API, ключ и модель в настройках.")
+            Text("Пример запроса",fontWeight=FontWeight.Bold)
+            CodeCard("Сделай плагин, который превращает выделенный текст в snake_case. Добавь команду обратного преобразования.")
+            Text("Ручная установка",fontWeight=FontWeight.Bold)
+            Text("Открой JSON или вставь пример, проверь команды и нажми «Установить». В редакторе выдели текст, нажми пазл и выбери команду. Результат можно посмотреть до замены.")
+            CodeCard(remember{s.ctx.assets.open("example.axon.json").bufferedReader().use{it.readText()}})
+            Text("Формат",fontWeight=FontWeight.Bold)
+            Text("ext — расширение без точки или * для всех файлов. Команда run получает text и ext, возвращает строку. scope задаёт область работы.")
+            Text("selection — выделение\nauto — выделение или весь файл\nfile — весь файл\ninfo — отчёт без замены")
+            Text("Сниппеты появляются при наборе label. Для их вызова вручную открой меню редактора и выбери «Подсказки».")
+            Text("Не запускай непроверенный код. Axon использует свой формат JSON. Пакеты VSIX не поддерживаются.",color=colors.primary)
+            Button({s.ctx.startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/$REPO/blob/main/docs/PLUGINS.md")))}){Text("Документация на GitHub")}
+        }
         "create"->Popup("Новый проект",close){
             Field("Название",name){name=it}
-            starters.keys.chunked(3).forEach{row->Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){row.forEach{
-                FilterChip(type==it,{type=it},{Text(it)})
-            }}}
+            TemplatePicker(type){type=it}
             Button({runCatching{s.open(s.db.create(name.trim(),starters.getValue(type)))}.onFailure(s::error)},enabled=name.isNotBlank()){Text("Создать")}
         }
         "github"->Popup("Из GitHub",close){

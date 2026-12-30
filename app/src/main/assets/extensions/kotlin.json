@@ -1,0 +1,36 @@
+{
+  "id": "axon.kotlin",
+  "name": "Kotlin Kit",
+  "version": "1.0.0",
+  "description": "Шаблоны функций, data class и компонентов Compose.",
+  "commands": [
+    {
+      "title": "Обернуть в runCatching",
+      "run": "return 'runCatching {\\n    ' + text.replaceAll('\\n', '\\n    ') + '\\n}'",
+      "scope": "selection",
+      "ext": "kt"
+    }
+  ],
+  "snippets": [
+    {
+      "ext": "kt",
+      "label": "fun",
+      "body": "fun ${1:name}() {\n\t${2}\n}"
+    },
+    {
+      "ext": "kt",
+      "label": "data",
+      "body": "data class ${1:Model}(val ${2:id}: ${3:Int})"
+    },
+    {
+      "ext": "kt",
+      "label": "compose",
+      "body": "@Composable\nfun ${1:Screen}() {\n\t${2}\n}"
+    },
+    {
+      "ext": "kt",
+      "label": "println",
+      "body": "println(${1:value})"
+    }
+  ]
+}

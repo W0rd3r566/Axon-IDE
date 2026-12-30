@@ -10,8 +10,8 @@ android {
         applicationId 'dev.w0rd3r.axon'
         minSdk 29
         targetSdk 35
-        versionCode = (System.getenv('AXON_CODE') ?: '100').toInteger()
-        versionName = System.getenv('AXON_VERSION') ?: '0.1.0'
+        versionCode = (System.getenv('AXON_CODE') ?: '200').toInteger()
+        versionName = System.getenv('AXON_VERSION') ?: '0.2.0'
     }
     buildFeatures { compose true; buildConfig true }
     compileOptions {
