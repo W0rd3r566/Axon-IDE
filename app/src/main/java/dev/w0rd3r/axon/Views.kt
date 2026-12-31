@@ -48,7 +48,7 @@ private fun mime(file:String)=when(file.substringAfterLast('.').lowercase()){
     "svg"->"image/svg+xml"
     else->MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.substringAfterLast('.'))?:"text/plain"
 }
-fun web(s:Session,project:File?,ready:(WebView)->Unit):WebView {
+fun web(s:Session,project:File?,overlay:((String)->String?)?=null,ready:(WebView)->Unit):WebView {
     val host=if(project==null)"editor.axon.invalid" else "preview.axon.invalid"
     return WebView(s.ctx).apply {
         setBackgroundColor(hex(s.look.ink.first()).toArgb())
@@ -70,7 +70,7 @@ fun web(s:Session,project:File?,ready:(WebView)->Unit):WebView {
                     require(url.scheme=="https" && url.host==host && r.method=="GET")
                     val path=url.path!!.removePrefix("/").ifEmpty{"index.html"}
                     require(path.split('/').none{it==".."})
-                    val data=if(project==null && path=="custom.ttf")File(s.ctx.filesDir,"custom.ttf").inputStream() else project?.child(path)?.inputStream()?:s.ctx.assets.open(path)
+                    val data=if(project==null && path=="custom.ttf")File(s.ctx.filesDir,"custom.ttf").inputStream() else overlay?.invoke(path)?.byteInputStream()?:project?.child(path)?.inputStream()?:s.ctx.assets.open(path)
                     val headers=mutableMapOf("Cache-Control" to "no-store")
                     if(project!=null)headers["Content-Security-Policy"]="default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; worker-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
                     WebResourceResponse(mime(path),"UTF-8",200,"OK",headers,data)
@@ -95,7 +95,7 @@ class Buffer(val s:Session,val dir:File) {
             if(r-l!=orr-ol || b-t!=ob-ot) v.post { if(ready) evaluateJavascript("window.editor?.measure()",null) }
         }
     }
-    fun versions(name:String)=File(s.ctx.filesDir,"versions/"+java.util.UUID.nameUUIDFromBytes((dir.name+"/"+name).toByteArray()))
+    fun versions(name:String)=historyFolder(s.ctx.filesDir,dir.name,name)
     @Synchronized fun persist(name:String,text:String){
         val file=dir.child(name)
         require(file.isFile)

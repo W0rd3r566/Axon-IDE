@@ -244,7 +244,11 @@ import java.io.File
         }
         "delete"->if(p!=null)Popup("Удалить ${p.name}?",close){
             Sub("Все файлы локальной копии будут удалены.")
-            Button({p.deleteRecursively();s.open(null)}){Text("Удалить")}
+            Button({
+                p.paths().forEach{historyFolder(s.ctx.filesDir,p.name,it).deleteRecursively()}
+                s.prefs.edit().remove("tabs/"+p.name).remove("last/"+p.name).remove("palette/"+p.name).remove("vs/"+p.name).remove("remote/"+p.name).apply()
+                p.deleteRecursively();s.open(null)
+            }){Text("Удалить")}
         }
         "credits"->Popup("Лицензии",close){
             Text(remember{s.ctx.assets.open("generated/licenses.txt").bufferedReader().use{it.readText()}},fontSize=12.sp)

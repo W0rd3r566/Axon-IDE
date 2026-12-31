@@ -54,7 +54,7 @@ fun moments(b:Buffer):List<Moment>{
 @Composable fun Timeline(b:Buffer,replay:Boolean,close:()->Unit){
     val s=b.s
     val entries by produceState<List<Moment>>(emptyList(),b.path){
-        value=withContext(Dispatchers.IO){moments(b)}
+        runCatching{withContext(Dispatchers.IO){moments(b)}}.onSuccess{value=it}.onFailure{s.error(it);close()}
     }
     if(entries.isEmpty()){Popup("История",close){CircularProgressIndicator()};return}
     val last=entries.lastIndex
@@ -68,6 +68,13 @@ fun moments(b:Buffer):List<Moment>{
     val seconds=listOf(6,12,24)[duration]
     val current=entries[index]
     val name=b.path
+    val page=remember(name){
+        when(name.substringAfterLast('.').lowercase()){
+            in webKinds->name
+            "css","js","mjs"->b.dir.paths().firstOrNull{it.endsWith("index.html")}
+            else->null
+        }
+    }
     val output=rememberLauncherForActivityResult(CreateDocument("video/mp4")){uri->
         if(uri!=null){
             playing=false
@@ -103,15 +110,17 @@ fun moments(b:Buffer):List<Moment>{
     }){
         Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically){
             Text(name,Modifier.weight(1f),fontFamily=mono,color=colors.primary,maxLines=1)
-            if(!replay && name.substringAfterLast('.').lowercase() in webKinds)TextButton({preview=!preview}){Text(if(preview)"Код" else "Сайт")}
+            if(!replay && page!=null)TextButton({preview=!preview}){Text(if(preview)"Код" else "Сайт")}
         }
         if(preview){
-            val w=remember{web(s,b.dir){}}
+            val historical=remember{java.util.concurrent.atomic.AtomicReference(current.body)}
+            val w=remember{web(s,b.dir,{path->if(path==name)historical.get() else null}){}}
             DisposableEffect(w){onDispose{w.stopLoading();w.destroy()}}
             AndroidView({w},Modifier.fillMaxWidth().weight(1f))
             LaunchedEffect(index){
                 delay(65)
-                w.loadDataWithBaseURL("https://preview.axon.invalid/"+android.net.Uri.encode(name,"/"),current.body,"text/html","UTF-8",null)
+                historical.set(current.body)
+                w.loadUrl("https://preview.axon.invalid/"+android.net.Uri.encode(page,"/")+"?snapshot="+index)
             }
         }else if(replay){
             val image by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,index){
@@ -121,9 +130,8 @@ fun moments(b:Buffer):List<Moment>{
                 image?.let{Image(it,"Кадр",Modifier.fillMaxHeight().aspectRatio(9f/16f).clip(curve))}
             }
         }else{
-            val scroll=rememberScrollState()
             val old=entries.getOrNull(index-1)?.body?.lineSequence()?.take(5000)?.toList().orEmpty()
-            val lines=current.body.lineSequence().take(5000).toList()
+            val lines=remember(index){current.body.lineSequence().take(5000).toList()}
             val changed=lines.indices.firstOrNull{old.getOrNull(it)!=lines[it]}?:0
             val list=rememberLazyListState()
             LaunchedEffect(index){list.scrollToItem(maxOf(0,changed-3))}
@@ -167,7 +175,7 @@ private class ReplayArt(b:Buffer){
     val sans=b.s.ctx.resources.getFont(R.font.google_sans)
     val palette=(b.options().getJSONArray("ink")).let{a->IntArray(10){android.graphics.Color.parseColor("#"+a.getString(it))}}
     val title=b.path.substringAfterLast('/').take(30)
-    val mark=b.s.ctx.getDrawable(R.drawable.mark)
+    val mark=b.s.ctx.getDrawable(R.drawable.mark)?.mutate()
     fun text(str:String,x:Int,y:Int,size:Int,i:Int,face:Typeface=font){
         paint.apply{typeface=face;textSize=size.toFloat();color=palette[i]}
         canvas.drawText(str,x.toFloat(),y.toFloat(),paint)

@@ -35,7 +35,17 @@ export function patch(v,pos,styles){
     if(!/^(background-color|color|border-radius|font-size|width|height|translate|padding|opacity|letter-spacing|box-shadow|rotate|scale|transition)$/.test(key)||typeof value!=="string"||/[;<>{}\\]|url|var\(/i.test(value))continue
     el.style.setProperty(key,value)
   }
+  let suffix=""
+  const motion=styles.motion
+  if(["fade","rise","zoom"].includes(motion)){
+    const name="axon-"+motion
+    const from=motion==="rise"?"translateY(26px)":motion==="zoom"?"scale(.8)":"none"
+    el.style.animation=name+" .5s ease-out both"
+    if(!active.src.includes("@keyframes "+name+"{"))suffix="\n<style>@keyframes "+name+"{from{opacity:0;transform:"+from+"}to{opacity:1;transform:none}}</style>"
+  }
   const insert='style="'+el.style.cssText.replaceAll("&","&amp;").replaceAll('"',"&quot;")+'"'
-  v.dispatch({changes:span?{from:span.startOffset,to:span.endOffset,insert}:{from:pos,insert:' '+insert},selection:{anchor:item.loc.startOffset},scrollIntoView:true})
+  const changes=[span?{from:span.startOffset,to:span.endOffset,insert}:{from:pos,insert:' '+insert}]
+  if(suffix)changes.push({from:active.src.length,insert:suffix})
+  v.dispatch({changes,selection:{anchor:item.loc.startOffset},scrollIntoView:true})
   return true
 }

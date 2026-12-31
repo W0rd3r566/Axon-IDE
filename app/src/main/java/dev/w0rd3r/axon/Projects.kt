@@ -229,3 +229,6 @@ fun consoleCommand(dir:File,command:String):String {
         else->"Неизвестная команда. Введи help."
     }
 }
+
+fun historyFolder(files:File,project:String,path:String)=
+    File(files,"versions/"+java.util.UUID.nameUUIDFromBytes(("$project/$path").toByteArray()))

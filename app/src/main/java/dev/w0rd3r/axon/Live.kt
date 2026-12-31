@@ -70,7 +70,8 @@ fun String.jsString()=runCatching{JSONArray("[$this]").getString(0)}.getOrDefaul
     var y by remember{mutableFloatStateOf(0f)}
     var size by remember{mutableFloatStateOf(18f)}
     var radius by remember{mutableFloatStateOf(12f)}
-    val window=remember{web(s,b.dir){}}
+    val marked=remember{java.util.concurrent.atomic.AtomicReference("")}
+    val window=remember{web(s,b.dir,{n->if(n==path)marked.get() else null}){}}
     val dp=LocalDensity.current.density
     DisposableEffect(window){
         var touchX=0f
@@ -96,13 +97,19 @@ fun String.jsString()=runCatching{JSONArray("[$this]").getString(0)}.getOrDefaul
         b.view.evaluateJavascript("studio.mark()"){raw->
             val html=raw?.jsString().orEmpty()
             if(html.isBlank())label="В файле нет разметки"
-            else window.loadDataWithBaseURL("https://preview.axon.invalid/"+android.net.Uri.encode(path,"/"),html,"text/html","UTF-8",null)
+            else {
+                marked.set(html)
+                window.loadUrl("https://preview.axon.invalid/"+android.net.Uri.encode(path,"/"))
+            }
         }
         onDispose{window.stopLoading();window.destroy()}
     }
     fun set(k:String,v:String){
         props=props+(k to v)
-        window.evaluateJavascript("window.__picked?.style.setProperty("+JSONObject.quote(k)+","+JSONObject.quote(v)+")",null)
+        if(k=="motion"){
+            val from=when(v){"rise"->"translateY(26px)";"zoom"->"scale(.8)";else->"none"}
+            window.evaluateJavascript("window.__picked?.animate([{opacity:0,transform:'$from'},{opacity:1,transform:'none'}],{duration:500,easing:'ease-out'})",null)
+        }else window.evaluateJavascript("window.__picked?.style.setProperty("+JSONObject.quote(k)+","+JSONObject.quote(v)+")",null)
     }
     StudioScreen("Axon Live",close,action={
         Button({
@@ -119,7 +126,9 @@ fun String.jsString()=runCatching{JSONArray("[$this]").getString(0)}.getOrDefaul
                         Text("<$tag>",Modifier.weight(1f),color=colors.primary,fontFamily=mono)
                         TextButton({close();b.act("jump",line.toString())}){Text("К строке $line  ↗")}
                     }
-                    Options(listOf("Цвет","Размер","Сдвиг","ИИ"),mode){mode=it}
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("Цвет","Размер","Сдвиг","Движение","ИИ").forEachIndexed{i,t->FilterChip(mode==i,{mode=i},{Text(t)})}
+                    }
                     when(mode){
                         0->listOf("background-color" to "Фон","color" to "Текст").forEach{(k,t)->
                             Row(Modifier.horizontalScroll(rememberScrollState()),verticalAlignment=Alignment.CenterVertically){
@@ -138,7 +147,12 @@ fun String.jsString()=runCatching{JSONArray("[$this]").getString(0)}.getOrDefaul
                         2->Box(Modifier.fillMaxWidth().height(116.dp).background(colors.secondaryContainer,curve).pointerInput(pos){
                             detectDragGestures{event,d->event.consume();x+=d.x/dp;y+=d.y/dp;set("translate","${x.roundToInt()}px ${y.roundToInt()}px")}
                         },contentAlignment=Alignment.Center){Text("Перетащи здесь  ·  ${x.roundToInt()}, ${y.roundToInt()}")}
-                        3->{
+                        3->Row(Modifier.horizontalScroll(rememberScrollState())){
+                            listOf("fade" to "Проявить","rise" to "Снизу","zoom" to "Масштаб").forEach{(kind,title)->
+                                TextButton({set("motion",kind)}){Text(title)}
+                            }
+                        }
+                        4->{
                             Field("Как изменить <$tag>?",prompt){prompt=it}
                             val url=s.prefs.getString("url",ENDPOINT)!!
                             Sub("На $url уйдут тег и описание")
@@ -147,10 +161,10 @@ fun String.jsString()=runCatching{JSONArray("[$this]").getString(0)}.getOrDefaul
                                 val task="<$tag> "+prompt
                                 s.task({
                                     val raw=ask(url,Vault(s.prefs).read(url),s.prefs.getString("model","gpt-4.1-mini")!!,task,null,true,
-                                        "Return only JSON mapping CSS properties to string values. Allowed keys: background-color,color,font-size,border-radius,width,height,padding,opacity,letter-spacing,box-shadow,scale,rotate,transition. No URLs.")
+                                        "Return only JSON mapping CSS properties to string values. Allowed keys: background-color,color,font-size,border-radius,width,height,padding,opacity,letter-spacing,box-shadow,scale,rotate,transition,motion. For entry animations set motion to fade, rise or zoom. No URLs.")
                                     val obj=JSONObject(raw)
-                                    obj.keys().asSequence().filter{it in listOf("background-color","color","font-size","border-radius","width","height","padding","opacity","letter-spacing","box-shadow","scale","rotate","transition")}.associateWith{obj.getString(it)}.filterValues{v->v.length<180 && v.matches(Regex("[a-zA-Z0-9 #.,()%+-]+")) && !v.contains("url",true)}.also{require(it.isNotEmpty())}
-                                }){data->if(index==pos)data.forEach{(k,v)->set(k,v)}}
+                                    obj.keys().asSequence().filter{it in listOf("background-color","color","font-size","border-radius","width","height","padding","opacity","letter-spacing","box-shadow","scale","rotate","transition","motion")}.associateWith{obj.getString(it)}.filterValues{v->v.length<180 && v.matches(Regex("[a-zA-Z0-9 #.,()%+-]+")) && !v.contains("url",true)}.also{require(it.isNotEmpty())}
+                                }){data->if(index==pos)data.forEach{(k,v)->if(k!="motion" || v in listOf("fade","rise","zoom"))set(k,v)}}
                             },enabled=prompt.isNotBlank() && !s.loading){Text(if(s.loading)"Подготовка…" else "Показать вариант")}
                         }
                     }

@@ -80,7 +80,7 @@ private fun join(code:String):SSLSocket{
     try{socket.connect(InetSocketAddress(ip,port),6500);return socket}catch(e:Exception){socket.close();throw e}
 }
 
-private class PairRoom{
+class PairRoom(private val ui:CoroutineDispatcher=Dispatchers.Main){
     val outgoing=Channel<String>(128)
     val allow=CompletableDeferred<Boolean>()
     val loaded=CompletableDeferred<Unit>()
@@ -107,7 +107,7 @@ private class PairRoom{
             listener=server
             if(stopped){server.close();error("Закрыто")}
             server.soTimeout=120000
-            withContext(Dispatchers.Main){code(roomCode(address,server.localPort,pin(cert.certificate)))}
+            withContext(ui){code(roomCode(address,server.localPort,pin(cert.certificate)))}
             val accepted=server.accept() as SSLSocket
             server.close()
             accepted
@@ -123,14 +123,14 @@ private class PairRoom{
             val digits=if(host)input.readInt() else SecureRandom().nextInt(900000)+100000
             require(digits in 100000..999999)
             if(!host){output.writeInt(digits);output.flush()}
-            withContext(Dispatchers.Main){handshake(digits.toString())}
+            withContext(ui){handshake(digits.toString())}
             linked.soTimeout=90000
             val language=if(host){
                 check(withTimeout(80000){allow.await()}){"Отклонено"}
                 output.writeUTF(ext);output.flush();ext
             }else input.readUTF()
             require(language.matches(Regex("[a-z0-9]{1,12}")))
-            withContext(Dispatchers.Main){start(language)}
+            withContext(ui){start(language)}
             withTimeout(15000){loaded.await()}
             linked.soTimeout=45000
             coroutineScope{
@@ -148,7 +148,7 @@ private class PairRoom{
                         require(len in 2..1200000)
                         val packet=ByteArray(len).also{input.readFully(it)}.decodeToString()
                         require(packet.first() in "DC")
-                        withContext(Dispatchers.Main){deliver(packet)}
+                        withContext(ui){deliver(packet)}
                     }
                 }finally{writer.cancel()}
             }
