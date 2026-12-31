@@ -2,7 +2,7 @@
   "id": "axon.kotlin",
   "name": "Kotlin Kit",
   "version": "1.0.0",
-  "description": "Шаблоны функций, data class и компонентов Compose.",
+  "description": "Автодополнение, шаблоны и команды для Kotlin.",
   "commands": [
     {
       "title": "Обернуть в runCatching",
@@ -31,6 +31,101 @@
       "ext": "kt",
       "label": "println",
       "body": "println(${1:value})"
+    },
+    {
+      "label": "println",
+      "ext": "kt",
+      "body": "println(${1})"
+    },
+    {
+      "label": "print",
+      "ext": "kt",
+      "body": "print(${1})"
+    },
+    {
+      "label": "readln",
+      "ext": "kt",
+      "body": "readln(${1})"
+    },
+    {
+      "label": "listOf",
+      "ext": "kt",
+      "body": "listOf(${1})"
+    },
+    {
+      "label": "mutableListOf",
+      "ext": "kt",
+      "body": "mutableListOf(${1})"
+    },
+    {
+      "label": "setOf",
+      "ext": "kt",
+      "body": "setOf(${1})"
+    },
+    {
+      "label": "mapOf",
+      "ext": "kt",
+      "body": "mapOf(${1})"
+    },
+    {
+      "label": "mutableMapOf",
+      "ext": "kt",
+      "body": "mutableMapOf(${1})"
+    },
+    {
+      "label": "require",
+      "ext": "kt",
+      "body": "require(${1})"
+    },
+    {
+      "label": "check",
+      "ext": "kt",
+      "body": "check(${1})"
+    },
+    {
+      "label": "repeat",
+      "ext": "kt",
+      "body": "repeat(${1})"
+    },
+    {
+      "label": "runBlocking",
+      "ext": "kt",
+      "body": "runBlocking(${1})"
+    },
+    {
+      "label": "remember",
+      "ext": "kt",
+      "body": "remember(${1})"
+    },
+    {
+      "label": "mutableStateOf",
+      "ext": "kt",
+      "body": "mutableStateOf(${1})"
+    },
+    {
+      "label": "LaunchedEffect",
+      "ext": "kt",
+      "body": "LaunchedEffect(${1})"
+    },
+    {
+      "label": "Text",
+      "ext": "kt",
+      "body": "Text(${1})"
+    },
+    {
+      "label": "Button",
+      "ext": "kt",
+      "body": "Button(${1})"
+    },
+    {
+      "label": "Row",
+      "ext": "kt",
+      "body": "Row(${1})"
+    },
+    {
+      "label": "Column",
+      "ext": "kt",
+      "body": "Column(${1})"
     }
   ]
 }

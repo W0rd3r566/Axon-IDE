@@ -1,6 +1,8 @@
 package dev.w0rd3r.axon
 
 import android.content.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import android.os.*
 import android.webkit.*
 import android.widget.Toast
@@ -83,7 +85,31 @@ class Buffer(val s:Session,val dir:File) {
     var ready by mutableStateOf(false)
     val tabs=mutableStateListOf<String>()
     var savingError by mutableStateOf("")
-    val view=web(s,null){ready=true}
+    var revision by mutableIntStateOf(0)
+    var plain by mutableStateOf(false)
+    val view=web(s,null){ready=true}.apply {
+        setLayerType(android.view.View.LAYER_TYPE_SOFTWARE,null)
+        addOnLayoutChangeListener { v,l,t,r,b,ol,ot,orr,ob ->
+            if(r-l!=orr-ol || b-t!=ob-ot) v.post { if(ready) evaluateJavascript("window.editor?.measure()",null) }
+        }
+    }
+    fun versions(name:String)=File(s.ctx.filesDir,"versions/"+java.util.UUID.nameUUIDFromBytes((dir.name+"/"+name).toByteArray()))
+    fun persist(name:String,text:String){
+        val file=dir.child(name)
+        require(file.isFile)
+        val old=file.sourceText()
+        if(old==text)return
+        val folder=versions(name)
+        val copies=folder.listFiles().orEmpty().sortedByDescending{it.lastModified()}
+        val now=System.currentTimeMillis()
+        if(copies.isEmpty() || now-copies.first().lastModified()>30000){
+            folder.mkdirs()
+            File(folder,"$now").writeText(old)
+            copies.drop(11).forEach{it.delete()}
+        }
+        file.writeSource(text)
+        view.post{revision++}
+    }
     val prefsKey="last/${dir.name}"
     var taskId=0
     var command by mutableStateOf<Action?>(null)
@@ -114,9 +140,7 @@ class Buffer(val s:Session,val dir:File) {
             }
             @JavascriptInterface fun save(name:String,text:String){
                 runCatching{
-                    val file=dir.child(name)
-                    require(file.isFile)
-                    if(file.length()!=text.toByteArray().size.toLong() || file.readText()!=text)file.writeSource(text)
+                    persist(name,text)
                     view.post{savingError=""}
                 }.onFailure{e->view.post{savingError=e.message?:"Ошибка записи"}}
             }
@@ -131,7 +155,9 @@ class Buffer(val s:Session,val dir:File) {
             if(name !in tabs)tabs.add(name)
             path=name
             s.prefs.edit().putString(prefsKey,name).apply()
-            view.evaluateJavascript(js,null)
+            view.evaluateJavascript("(()=>{"+js+";return true})()"){ok->
+                if(ok!="true")plain=true else view.postInvalidate()
+            }
         }.onFailure(s::error)
     }
     fun act(cmd:String,arg:String=""){
@@ -139,7 +165,7 @@ class Buffer(val s:Session,val dir:File) {
         view.evaluateJavascript("editor.command(${JSONObject.quote(cmd)},${JSONObject.quote(arg)})",null)
     }
     fun flush(next:()->Unit){
-        if(!ready||path==""){next();return}
+        if(plain||!ready||path==""){next();return}
         view.evaluateJavascript("editor.push()"){ if(savingError.isEmpty())next() else s.toast(savingError) }
     }
 }
@@ -180,6 +206,10 @@ class Buffer(val s:Session,val dir:File) {
 }
 @Composable fun Workspace(s:Session,dir:File) {
     val b=remember{Buffer(s,dir)}
+    var split by remember{mutableStateOf("")}
+    var fraction by remember{mutableFloatStateOf(.38f)}
+    var selected by remember{mutableStateOf("")}
+    var query by remember{mutableStateOf("")}
     var panel by remember{mutableStateOf("")}
     var run by remember{mutableStateOf("")}
     var source by remember{mutableStateOf("")}
@@ -220,6 +250,12 @@ class Buffer(val s:Session,val dir:File) {
         }
     }
     BackHandler{back()}
+    if(b.plain && b.path.isNotEmpty()){
+        Column(Modifier.fillMaxSize()){
+            PlainFile(b,b.path,true){b.plain=false}
+        }
+        return
+    }
     Box(Modifier.fillMaxSize()){
         Column(Modifier.fillMaxSize()){
             Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically){
@@ -237,10 +273,19 @@ class Buffer(val s:Session,val dir:File) {
                 Box{
                     Glyph(icons.MoreVert,"Действия"){menu=true}
                     DropdownMenu(menu,{menu=false}){
-                        listOf("Новый файл","Найти и заменить","Отменить","Повторить","Подсказки","К проектам").forEachIndexed{i,t->
+                        listOf("Новый файл","Найти и заменить","Отменить","Повторить","Подсказки","К проектам","Поиск по проекту","История файла","Разделить экран","Следующее совпадение","Свернуть блоки","Развернуть блоки","Простой редактор","Открыть Termux").forEachIndexed{i,t->
                             DropdownMenuItem({Text(t)},{
                                 menu=false
-                                when(i){0->panel="new";5->{terminal=false;b.flush{hide();s.open(null)}};else->b.act(listOf("","search","undo","redo","complete")[i])}
+                                when(i){
+                                    6->b.flush{query="";panel="find"}
+                                    7->b.flush{selected="";panel="history"}
+                                    8->b.flush{panel="split"}
+                                    9->b.act("multi")
+                                    10->b.act("foldAll")
+                                    11->b.act("unfoldAll")
+                                    12->if(b.path!="")b.flush{b.plain=true}
+                                    13->runCatching{s.ctx.startActivity(Intent(Intent.ACTION_MAIN).setClassName("com.termux","com.termux.app.TermuxActivity"))}.onFailure{s.toast("Установи Termux")}
+                                    0->panel="new";5->{terminal=false;b.flush{hide();s.open(null)}};else->b.act(listOf("","search","undo","redo","complete")[i])}
                             })
                         }
                     }
@@ -252,7 +297,7 @@ class Buffer(val s:Session,val dir:File) {
                 b.tabs.forEach{name->
                     val active=b.path==name
                     Column{
-                        Row(Modifier.height(43.dp).clickable{if(!active)b.open(name)}.padding(start=12.dp,end=6.dp),verticalAlignment=Alignment.CenterVertically){
+                        Row(Modifier.height(43.dp).clickable{if(!active && split!=name && !b.plain)b.open(name)}.padding(start=12.dp,end=6.dp),verticalAlignment=Alignment.CenterVertically){
                             Logo(language(name),18.dp)
                             Spacer(Modifier.width(6.dp))
                             Text(name.substringAfterLast('/'),fontSize=14.sp,color=if(active)colors.primary else Muted,fontWeight=FontWeight.Medium)
@@ -264,11 +309,55 @@ class Buffer(val s:Session,val dir:File) {
                     }
                 }
             }
-            AndroidView({b.view},Modifier.fillMaxWidth().weight(1f))
+            if(split!="")key(split){
+                val preview=split.startsWith("/")
+                val file=split.removePrefix("/")
+                Column(Modifier.fillMaxWidth().weight(fraction)){
+                    if(preview){
+                        val w=remember{web(s,dir){}}
+                        AndroidView({w},Modifier.fillMaxSize())
+                        DisposableEffect(w){onDispose{w.destroy()}}
+                        LaunchedEffect(b.revision){
+                            delay(300)
+                            w.loadUrl("https://preview.axon.invalid/"+android.net.Uri.encode(file,"/"))
+                        }
+                    }else {
+                        val second=remember{android.widget.EditText(s.ctx).apply{
+                            setText(b.dir.child(file).sourceText())
+                            setTextColor(hex(s.look.ink[1]).toArgb())
+                            setBackgroundColor(hex(s.look.ink[0]).toArgb())
+                            gravity=android.view.Gravity.TOP
+                            typeface=android.graphics.Typeface.MONOSPACE
+                            textSize=s.size.toFloat()
+                            addTextChangedListener(object:android.text.TextWatcher{
+                                override fun beforeTextChanged(v:CharSequence?,start:Int,count:Int,after:Int){}
+                                override fun onTextChanged(v:CharSequence?,start:Int,before:Int,count:Int){}
+                                override fun afterTextChanged(v:android.text.Editable?){
+                                    runCatching{b.persist(file,v.toString());b.view.evaluateJavascript("editor.forget("+JSONObject.quote(file)+")",null)}.onFailure(s::error)
+                                }
+                            })
+                        }}
+                        AndroidView({second},Modifier.fillMaxSize())
+                    }
+                }
+                Row(Modifier.fillMaxWidth().height(32.dp).background(colors.surfaceContainer)
+                    .pointerInput(Unit){detectVerticalDragGestures{c,d->c.consume();fraction=(fraction+d/(520.dp.toPx())).coerceIn(.18f,.72f)}},
+                    verticalAlignment=Alignment.CenterVertically){
+                    Text("  $file",Modifier.weight(1f),maxLines=1)
+                    Text("━━",color=Muted)
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd){Glyph(icons.Close,"Закрыть панель"){split=""}}
+                }
+            }
+            Box(Modifier.fillMaxWidth().weight(if(split=="")1f else 1f-fraction)){
+                AndroidView({b.view},Modifier.fillMaxSize())
+            }
             if(b.savingError!="")Text(b.savingError,color=colors.error)
             Row(Modifier.fillMaxWidth().background(colors.surfaceContainer).height(42.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 TextButton({terminal=!terminal;hide()}){Icon(icons.Terminal,null,Modifier.size(20.dp));Text("  Терминал")}
-                TextButton({launch(true)}){Icon(icons.Visibility,null,Modifier.size(20.dp));Text("  Превью")}
+                TextButton({
+                    val html=if(b.path.endsWith(".html"))b.path else paths.firstOrNull{it.endsWith("index.html")}
+                    if(html==null)launch(true) else b.flush{split=if(split=="/$html")"" else "/$html"}
+                }){Icon(icons.Visibility,null,Modifier.size(20.dp));Text("  Превью")}
                 Sub(b.cursor)
             }
             if(terminal){
@@ -283,8 +372,9 @@ class Buffer(val s:Session,val dir:File) {
                     }
                 }
             }else if(s.look.keys) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(5.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                listOf("Tab","<",">","/","=","\"","{","}","←","→","(",")","[","]",";","'"," :","_").forEach{key->
+                (s.prefs.getString("symbols","").orEmpty().trim().takeIf{it.isNotBlank()}?.split(" ") ?: listOf("Tab","<",">","/","=","\"","{","}","←","→","(",")","[","]",";","'"," :","_")).forEach{key->
                     Box(Modifier.background(colors.surfaceContainer,RoundedCornerShape(10.dp)).clickable{
+                        if(s.haptics)b.view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                         when(key){"←"->b.act("left");"→"->b.act("right");else->b.act("insert",if(key=="Tab")" ".repeat(s.look.tab) else key.trim())}
                     }.size(if(key=="Tab")48.dp else 34.dp,37.dp),contentAlignment=Alignment.Center){Text(key)}
                 }
@@ -298,11 +388,44 @@ class Buffer(val s:Session,val dir:File) {
     }
     val close={panel=""}
     when(panel){
+        "split"->Popup("Второй файл",close){
+            paths.filter{it!=b.path}.forEach{n->TextButton({
+                runCatching{dir.child(n).sourceText();b.tabs.remove(n);split=n;close()}.onFailure(s::error)
+            }){Text(n)}}
+            if(paths.size<=1)TextButton({panel="new"}){Text("Создать второй файл")}
+        }
+        "history"->Popup("История файла",close){
+            val copies=b.versions(b.path).listFiles().orEmpty().sortedByDescending{it.lastModified()}
+            if(copies.isEmpty())Sub("Копия появится после первого изменения")
+            copies.forEach{f->TextButton({selected=f.name}){Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(f.lastModified())))}}
+            copies.find{it.name==selected}?.let{f->
+                CodeCard(f.readText().take(4000))
+                Button({b.act("replace",f.readText());close()}){Text("Восстановить")}
+            }
+        }
+        "find"->Popup("Поиск по проекту",close){
+            Field("Текст",query){query=it}
+            val hits by produceState<List<Triple<String,Int,String>>>(emptyList(),query){
+                value=emptyList()
+                if(query.isNotBlank()){
+                    val q=query
+                    delay(220)
+                    value=withContext(Dispatchers.IO){
+                        paths.asSequence().flatMap{n->
+                            runCatching{dir.child(n).sourceText()}.getOrNull().orEmpty().lineSequence().mapIndexedNotNull{i,line->
+                                if(line.contains(q,true))Triple(n,i+1,line.trim().take(92)) else null
+                            }
+                        }.take(80).toList()
+                    }
+                }
+            }
+            hits.forEach{(n,i,line)->TextButton({split="";b.open(n);b.act("jump",i.toString());close()}){Text("$n · $i   $line")}}
+        }
         "extensions"->CommandPalette(b,close)
         "files"->Popup("Файлы",close){
             TextButton({panel="new"}){Icon(icons.Add,null);Text("Новый файл")}
             paths.forEach{p->
-                Row(Modifier.fillMaxWidth().clickable{if(p!=b.path)b.open(p);close()}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().clickable{if(p!=b.path && split!=p && !b.plain)b.open(p);close()}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
                     Logo(language(p),21.dp)
                     Text(p,Modifier.padding(start=12.dp),color=if(p==b.path)colors.primary else colors.onSurface)
                 }
@@ -325,4 +448,28 @@ class Buffer(val s:Session,val dir:File) {
             }
         }
     }
+}
+
+@Composable private fun ColumnScope.PlainFile(b:Buffer,name:String,main:Boolean,close:()->Unit){
+    var body by remember{mutableStateOf(b.dir.child(name).sourceText())}
+    var error by remember{mutableStateOf("")}
+    BackHandler{if(body==b.dir.child(name).sourceText())close() else error="Сначала сохрани файл"}
+    Row(verticalAlignment=Alignment.CenterVertically){
+        Text(if(main)"Простой режим" else name,Modifier.weight(1f),maxLines=1)
+        TextButton({
+            runCatching{
+                if(main){
+                    b.persist(name,body)
+                    b.ready=false
+                    b.view.reload()
+                }else{
+                    b.persist(name,body)
+                    b.view.evaluateJavascript("editor.forget("+JSONObject.quote(name)+")",null)
+                }
+                close()
+            }.onFailure{error=it.message.orEmpty()}
+        }){Text("Сохранить")}
+    }
+    if(error!="")Text(error,color=colors.error)
+    TextField(body,{body=it},Modifier.fillMaxWidth().weight(1f),textStyle=androidx.compose.ui.text.TextStyle(fontFamily=mono,fontSize=b.s.size.sp))
 }

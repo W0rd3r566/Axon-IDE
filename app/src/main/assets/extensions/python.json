@@ -2,7 +2,7 @@
   "id": "axon.python",
   "name": "Python Kit",
   "version": "1.0.0",
-  "description": "Быстрые вставки для Python и команды с выделением.",
+  "description": "Автодополнение, шаблоны и команды для Python.",
   "commands": [
     {
       "title": "Обернуть в try / except",
@@ -14,11 +14,6 @@
   "snippets": [
     {
       "ext": "py",
-      "label": "pr",
-      "body": "print(${1:value})"
-    },
-    {
-      "ext": "py",
       "label": "def",
       "body": "def ${1:name}(${2}):\n\t${3:pass}"
     },
@@ -26,6 +21,136 @@
       "ext": "py",
       "label": "main",
       "body": "if __name__ == \"__main__\":\n\t${1:main()}"
+    },
+    {
+      "label": "print",
+      "ext": "py",
+      "body": "print(${1})"
+    },
+    {
+      "label": "input",
+      "ext": "py",
+      "body": "input(${1})"
+    },
+    {
+      "label": "len",
+      "ext": "py",
+      "body": "len(${1})"
+    },
+    {
+      "label": "int",
+      "ext": "py",
+      "body": "int(${1})"
+    },
+    {
+      "label": "str",
+      "ext": "py",
+      "body": "str(${1})"
+    },
+    {
+      "label": "float",
+      "ext": "py",
+      "body": "float(${1})"
+    },
+    {
+      "label": "range",
+      "ext": "py",
+      "body": "range(${1})"
+    },
+    {
+      "label": "enumerate",
+      "ext": "py",
+      "body": "enumerate(${1})"
+    },
+    {
+      "label": "zip",
+      "ext": "py",
+      "body": "zip(${1})"
+    },
+    {
+      "label": "sorted",
+      "ext": "py",
+      "body": "sorted(${1})"
+    },
+    {
+      "label": "list",
+      "ext": "py",
+      "body": "list(${1})"
+    },
+    {
+      "label": "set",
+      "ext": "py",
+      "body": "set(${1})"
+    },
+    {
+      "label": "dict",
+      "ext": "py",
+      "body": "dict(${1})"
+    },
+    {
+      "label": "tuple",
+      "ext": "py",
+      "body": "tuple(${1})"
+    },
+    {
+      "label": "open",
+      "ext": "py",
+      "body": "open(${1})"
+    },
+    {
+      "label": "sum",
+      "ext": "py",
+      "body": "sum(${1})"
+    },
+    {
+      "label": "min",
+      "ext": "py",
+      "body": "min(${1})"
+    },
+    {
+      "label": "max",
+      "ext": "py",
+      "body": "max(${1})"
+    },
+    {
+      "label": "isinstance",
+      "ext": "py",
+      "body": "isinstance(${1})"
+    },
+    {
+      "label": "type",
+      "ext": "py",
+      "body": "type(${1})"
+    },
+    {
+      "label": "reversed",
+      "ext": "py",
+      "body": "reversed(${1})"
+    },
+    {
+      "label": "map",
+      "ext": "py",
+      "body": "map(${1})"
+    },
+    {
+      "label": "filter",
+      "ext": "py",
+      "body": "filter(${1})"
+    },
+    {
+      "label": "abs",
+      "ext": "py",
+      "body": "abs(${1})"
+    },
+    {
+      "label": "round",
+      "ext": "py",
+      "body": "round(${1})"
+    },
+    {
+      "label": "super",
+      "ext": "py",
+      "body": "super(${1})"
     }
   ]
 }

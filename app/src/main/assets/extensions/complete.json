@@ -1,0 +1,428 @@
+{
+  "id": "axon.complete",
+  "name": "Code Assist",
+  "description": "Подсказки функций, тегов и свойств для 16 языков.",
+  "version": "1.0.0",
+  "snippets": [
+    {
+      "label": "System.out.println",
+      "ext": "java",
+      "body": "System.out.println(${1})"
+    },
+    {
+      "label": "System.out.print",
+      "ext": "java",
+      "body": "System.out.print(${1})"
+    },
+    {
+      "label": "String.valueOf",
+      "ext": "java",
+      "body": "String.valueOf(${1})"
+    },
+    {
+      "label": "Integer.parseInt",
+      "ext": "java",
+      "body": "Integer.parseInt(${1})"
+    },
+    {
+      "label": "printf",
+      "ext": "cpp",
+      "body": "printf(${1})"
+    },
+    {
+      "label": "scanf",
+      "ext": "cpp",
+      "body": "scanf(${1})"
+    },
+    {
+      "label": "std::cout",
+      "ext": "cpp",
+      "body": "std::cout << ${1};"
+    },
+    {
+      "label": "std::sort",
+      "ext": "cpp",
+      "body": "std::sort(${1})"
+    },
+    {
+      "label": "printf",
+      "ext": "c",
+      "body": "printf(${1})"
+    },
+    {
+      "label": "scanf",
+      "ext": "c",
+      "body": "scanf(${1})"
+    },
+    {
+      "label": "puts",
+      "ext": "c",
+      "body": "puts(${1})"
+    },
+    {
+      "label": "malloc",
+      "ext": "c",
+      "body": "malloc(${1})"
+    },
+    {
+      "label": "free",
+      "ext": "c",
+      "body": "free(${1})"
+    },
+    {
+      "label": "sizeof",
+      "ext": "c",
+      "body": "sizeof(${1})"
+    },
+    {
+      "label": "println!",
+      "ext": "rs",
+      "body": "println!(${1})"
+    },
+    {
+      "label": "print!",
+      "ext": "rs",
+      "body": "print!(${1})"
+    },
+    {
+      "label": "format!",
+      "ext": "rs",
+      "body": "format!(${1})"
+    },
+    {
+      "label": "vec!",
+      "ext": "rs",
+      "body": "vec!(${1})"
+    },
+    {
+      "label": "fmt.Println",
+      "ext": "go",
+      "body": "fmt.Println(${1})"
+    },
+    {
+      "label": "fmt.Printf",
+      "ext": "go",
+      "body": "fmt.Printf(${1})"
+    },
+    {
+      "label": "fmt.Sprintf",
+      "ext": "go",
+      "body": "fmt.Sprintf(${1})"
+    },
+    {
+      "label": "len",
+      "ext": "go",
+      "body": "len(${1})"
+    },
+    {
+      "label": "make",
+      "ext": "go",
+      "body": "make(${1})"
+    },
+    {
+      "label": "append",
+      "ext": "go",
+      "body": "append(${1})"
+    },
+    {
+      "label": "print",
+      "ext": "lua",
+      "body": "print(${1})"
+    },
+    {
+      "label": "pairs",
+      "ext": "lua",
+      "body": "pairs(${1})"
+    },
+    {
+      "label": "ipairs",
+      "ext": "lua",
+      "body": "ipairs(${1})"
+    },
+    {
+      "label": "tostring",
+      "ext": "lua",
+      "body": "tostring(${1})"
+    },
+    {
+      "label": "tonumber",
+      "ext": "lua",
+      "body": "tonumber(${1})"
+    },
+    {
+      "label": "require",
+      "ext": "lua",
+      "body": "require(${1})"
+    },
+    {
+      "label": "print",
+      "ext": "rb",
+      "body": "print(${1})"
+    },
+    {
+      "label": "puts",
+      "ext": "rb",
+      "body": "puts(${1})"
+    },
+    {
+      "label": "require",
+      "ext": "rb",
+      "body": "require(${1})"
+    },
+    {
+      "label": "print",
+      "ext": "swift",
+      "body": "print(${1})"
+    },
+    {
+      "label": "debugPrint",
+      "ext": "swift",
+      "body": "debugPrint(${1})"
+    },
+    {
+      "label": "Console.WriteLine",
+      "ext": "cs",
+      "body": "Console.WriteLine(${1})"
+    },
+    {
+      "label": "Console.ReadLine",
+      "ext": "cs",
+      "body": "Console.ReadLine(${1})"
+    },
+    {
+      "label": "print",
+      "ext": "dart",
+      "body": "print(${1})"
+    },
+    {
+      "label": "debugPrint",
+      "ext": "dart",
+      "body": "debugPrint(${1})"
+    },
+    {
+      "label": "runApp",
+      "ext": "dart",
+      "body": "runApp(${1})"
+    },
+    {
+      "label": "Text",
+      "ext": "dart",
+      "body": "Text(${1})"
+    },
+    {
+      "label": "print",
+      "ext": "php",
+      "body": "print(${1})"
+    },
+    {
+      "label": "print_r",
+      "ext": "php",
+      "body": "print_r(${1})"
+    },
+    {
+      "label": "var_dump",
+      "ext": "php",
+      "body": "var_dump(${1})"
+    },
+    {
+      "label": "count",
+      "ext": "php",
+      "body": "count(${1})"
+    },
+    {
+      "label": "strlen",
+      "ext": "php",
+      "body": "strlen(${1})"
+    },
+    {
+      "label": "printf",
+      "ext": "sh",
+      "body": "printf "
+    },
+    {
+      "label": "echo",
+      "ext": "sh",
+      "body": "echo "
+    },
+    {
+      "label": "cd",
+      "ext": "sh",
+      "body": "cd "
+    },
+    {
+      "label": "mkdir",
+      "ext": "sh",
+      "body": "mkdir "
+    },
+    {
+      "label": "SELECT",
+      "ext": "sql",
+      "body": "SELECT "
+    },
+    {
+      "label": "FROM",
+      "ext": "sql",
+      "body": "FROM "
+    },
+    {
+      "label": "WHERE",
+      "ext": "sql",
+      "body": "WHERE "
+    },
+    {
+      "label": "INSERT",
+      "ext": "sql",
+      "body": "INSERT "
+    },
+    {
+      "label": "UPDATE",
+      "ext": "sql",
+      "body": "UPDATE "
+    },
+    {
+      "label": "DELETE",
+      "ext": "sql",
+      "body": "DELETE "
+    },
+    {
+      "label": "ORDER",
+      "ext": "sql",
+      "body": "ORDER "
+    },
+    {
+      "label": "GROUP",
+      "ext": "sql",
+      "body": "GROUP "
+    },
+    {
+      "label": "JOIN",
+      "ext": "sql",
+      "body": "JOIN "
+    },
+    {
+      "label": "LIMIT",
+      "ext": "sql",
+      "body": "LIMIT "
+    },
+    {
+      "label": "display",
+      "ext": "css",
+      "body": "display: ${1};"
+    },
+    {
+      "label": "position",
+      "ext": "css",
+      "body": "position: ${1};"
+    },
+    {
+      "label": "padding",
+      "ext": "css",
+      "body": "padding: ${1};"
+    },
+    {
+      "label": "margin",
+      "ext": "css",
+      "body": "margin: ${1};"
+    },
+    {
+      "label": "background",
+      "ext": "css",
+      "body": "background: ${1};"
+    },
+    {
+      "label": "color",
+      "ext": "css",
+      "body": "color: ${1};"
+    },
+    {
+      "label": "border",
+      "ext": "css",
+      "body": "border: ${1};"
+    },
+    {
+      "label": "font-size",
+      "ext": "css",
+      "body": "font-size: ${1};"
+    },
+    {
+      "label": "align-items",
+      "ext": "css",
+      "body": "align-items: ${1};"
+    },
+    {
+      "label": "justify-content",
+      "ext": "css",
+      "body": "justify-content: ${1};"
+    },
+    {
+      "label": "div",
+      "ext": "html",
+      "body": "<div>${1}</div>"
+    },
+    {
+      "label": "span",
+      "ext": "html",
+      "body": "<span>${1}</span>"
+    },
+    {
+      "label": "button",
+      "ext": "html",
+      "body": "<button>${1}</button>"
+    },
+    {
+      "label": "header",
+      "ext": "html",
+      "body": "<header>${1}</header>"
+    },
+    {
+      "label": "section",
+      "ext": "html",
+      "body": "<section>${1}</section>"
+    },
+    {
+      "label": "input",
+      "ext": "html",
+      "body": "<input type=\"${1:text}\">"
+    },
+    {
+      "label": "script",
+      "ext": "html",
+      "body": "<script>${1}</script>"
+    },
+    {
+      "label": "style",
+      "ext": "html",
+      "body": "<style>${1}</style>"
+    },
+    {
+      "label": "main",
+      "ext": "html",
+      "body": "<main>${1}</main>"
+    },
+    {
+      "label": "footer",
+      "ext": "html",
+      "body": "<footer>${1}</footer>"
+    },
+    {
+      "label": "article",
+      "ext": "html",
+      "body": "<article>${1}</article>"
+    },
+    {
+      "label": "form",
+      "ext": "html",
+      "body": "<form>${1}</form>"
+    },
+    {
+      "label": "println",
+      "ext": "scala",
+      "body": "println(${1})"
+    },
+    {
+      "label": "print",
+      "ext": "scala",
+      "body": "print(${1})"
+    }
+  ]
+}

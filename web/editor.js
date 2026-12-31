@@ -1,7 +1,9 @@
 import {lenses,preview,discard,apply} from "./plugins.js"
 import {basicSetup} from "codemirror"
-import {EditorState} from "@codemirror/state"
+import {EditorSelection,EditorState} from "@codemirror/state"
 import {EditorView,keymap} from "@codemirror/view"
+import {selectNextOccurrence} from "@codemirror/search"
+import {foldAll,unfoldAll} from "@codemirror/language"
 import {undo,redo,cursorCharLeft,cursorCharRight,indentWithTab,insertNewlineAndIndent} from "@codemirror/commands"
 import {openSearchPanel} from "@codemirror/search"
 import {completeFromList,snippetCompletion,autocompletion,completeAnyWord,startCompletion} from "@codemirror/autocomplete"
@@ -43,7 +45,9 @@ const theme=EditorView.theme({
   ".cm-cursor":{borderLeft:"2px solid var(--accent)"},
   "&.cm-focused .cm-selectionBackground,.cm-selectionBackground":{backgroundColor:"var(--selection)"},
   ".cm-tooltip,.cm-panels":{backgroundColor:"#212936",color:"#eef1fa",border:"none"},
-  ".cm-tooltip-autocomplete > ul":{maxHeight:"100px"},
+  ".cm-tooltip-autocomplete > ul":{maxHeight:"156px"},
+  ".cm-tooltip-autocomplete > ul > li":{lineHeight:"36px",padding:"0 10px",fontSize:"15px"},
+  ".cm-tooltip-autocomplete > ul > li[aria-selected]":{backgroundColor:"#354864"},
   ".cm-matchingBracket":{outline:"1px solid #829ecc"}
 },{dark:true})
 const syntax=HighlightStyle.define([
@@ -74,13 +78,21 @@ function load(path, text, opts){
   document.body.style.setProperty("--accent","#"+palette[4])
   document.body.style.setProperty("--gutter",opts.numbers===false?"none":"flex")
   document.body.style.backgroundColor="#"+palette[0]
-  let snippets=(opts.snippets||[]).filter(s=>s.ext===ext||s.ext==="*")
-    .map(s=>snippetCompletion(s.body,{label:s.label,type:"snippet"}))
+  const alias=({jsx:"js",ts:"js",tsx:"js",mjs:"js",htm:"html",kts:"kt",hpp:"cpp",h:"c"})[ext]||ext
+  let snippets=(opts.snippets||[]).filter(s=>s.ext===ext||s.ext===alias||s.ext==="*")
+    .map(s=>snippetCompletion(s.body,{label:s.label,type:"snippet",boost:50,detail:s.body.endsWith(")")?"( )":s.ext}))
   const state=states.get(path)||EditorState.create({doc:text,extensions:[
     basicSetup,lenses(opts),mode(ext),theme,syntaxHighlighting(syntax),keymap.of([indentWithTab]),
     EditorState.tabSize.of(opts.tab||2),indentUnit.of(" ".repeat(opts.tab||2)), opts.wrap?EditorView.lineWrapping:[],
-    autocompletion({activateOnTyping:opts.complete,defaultKeymap:true}),
-    EditorState.languageData.of(()=>[{autocomplete:completeAnyWord},...(snippets.length?[{autocomplete:completeFromList(snippets)}]:[])]),
+    autocompletion({activateOnTypingDelay:60,activateOnTyping:opts.complete,defaultKeymap:true}),
+    EditorState.languageData.of(()=>[{autocomplete:completeAnyWord},...(snippets.length?[{autocomplete:ctx=>{
+      const match=ctx.matchBefore(/[a-zA-Z_][\w.:!-]*/)
+      if(!match&&!ctx.explicit)return null
+      const token=match?.text||""
+      const qualified=snippets.some(s=>s.label.toLowerCase().startsWith(token.toLowerCase()))
+      const part=qualified?token:token.split(/[.:]/).pop()
+      return {from:ctx.pos-part.length,options:snippets.filter(s=>s.label.toLowerCase().startsWith(part.toLowerCase()))}
+    }}]:[])]),
     EditorView.updateListener.of(u=>{
       if(u.docChanged){clearTimeout(timer);timer=setTimeout(push,180)}
       if(u.selectionSet||u.docChanged){
@@ -93,13 +105,19 @@ function load(path, text, opts){
   else view.setState(state)
   const pos=state.selection.main.head, line=state.doc.lineAt(pos)
   Axon.position(line.number,pos-line.from+1)
+  view.requestMeasure()
+  requestAnimationFrame(()=>view.requestMeasure())
 }
 function command(key,value){
   view.focus()
-  const fn={undo,redo,search:openSearchPanel,left:cursorCharLeft,right:cursorCharRight,complete:startCompletion,enter:insertNewlineAndIndent}[key]
+  const fn={foldAll,unfoldAll,multi:selectNextOccurrence,undo,redo,search:openSearchPanel,left:cursorCharLeft,right:cursorCharRight,complete:startCompletion,enter:insertNewlineAndIndent}[key]
   if(fn)fn(view)
+  if(key==="jump"){
+    const anchor=view.state.doc.line(Math.min(+value,view.state.doc.lines)).from
+    view.dispatch({selection:{anchor},scrollIntoView:true})
+  }
   if(key==="insert")view.dispatch(view.state.replaceSelection(value))
   if(key==="replace"){view.dispatch({changes:{from:0,to:view.state.doc.length,insert:value}});push()}
 }
-window.editor={load,command,discard,preview:(id,scope,src)=>preview(view,current.split(".").pop().toLowerCase(),id,scope,src),apply:id=>{if(!apply(view,id))return false;push();return true},text:()=>view.state.doc.toString(),push,forget:path=>states.delete(path)}
+window.editor={measure:()=>view?.requestMeasure(),load,command,discard,preview:(id,scope,src)=>preview(view,current.split(".").pop().toLowerCase(),id,scope,src),apply:id=>{if(!apply(view,id))return false;push();return true},text:()=>view.state.doc.toString(),push,forget:path=>states.delete(path)}
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&view)push()})

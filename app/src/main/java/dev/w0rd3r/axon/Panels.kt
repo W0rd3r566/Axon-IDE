@@ -54,6 +54,9 @@ import java.io.File
         if(s.settingsPage==1){
         Toggle("Перенос строк",s.wrap){s.wrap=it;save("wrap",it)}
         Toggle("Автодополнение",s.complete){s.complete=it;save("complete",it)}
+        var keys by remember{mutableStateOf(p.getString("symbols","").orEmpty())}
+        Field("Клавиши через пробел",keys){keys=it.take(100);p.edit().putString("symbols",keys).apply()}
+        Toggle("Вибрация клавиш",s.haptics){s.haptics=it;save("vibrate",it)}
         Text("JetBrains Mono  ·  ${s.size} px")
         Slider(s.size.toFloat(),{s.size=it.toInt();p.edit().putInt("size",s.size).apply()},valueRange=11f..22f,steps=10)
         }
@@ -96,6 +99,7 @@ import java.io.File
     }
 }
 @Composable fun Assistant(s:Session,src:String?,apply:((String)->Unit)?) {
+    val thread=remember{mutableStateListOf<Pair<String,String>>()}
     var prompt by remember{mutableStateOf("")}
     var answer by remember{mutableStateOf("")}
     var edit by remember{mutableStateOf(false)}
@@ -109,26 +113,49 @@ import java.io.File
         Sub("Запрос отправится на $url.")
         if(src==null)TextButton({s.settingsPage=2;s.page=3}){Text("Настроить модель и API")}
         if(src!=null){
-            Toggle("Приложить весь файл",attach){attach=it;edit=false;answer=""}
+            Toggle("Приложить весь файл",attach){attach=it;edit=false;answer="";thread.clear()}
             if(attach)Toggle("Предложить правку",edit){edit=it;answer=""}
         }
-        Field("Что сделать?",prompt,lines=3){prompt=it}
+        thread.forEach{(q,a)->
+            Surface(shape=curve,color=colors.primaryContainer,modifier=Modifier.align(Alignment.End)){Text(q,Modifier.padding(12.dp))}
+            androidx.compose.foundation.text.selection.SelectionContainer{Text(a)}
+        }
+        if(thread.isNotEmpty())TextButton({thread.clear();answer=""}){Text("Новый чат")}
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            listOf("Объясни код","Найди ошибки","Напиши тесты","Оптимизируй").forEach{q->
+                AssistChip(onClick={prompt=q;edit=false;answer=""},label={Text(q)})
+            }
+        }
+        Field("Сообщение",prompt,lines=2){prompt=it}
         Button({
             busy=true;answer=""
             val source=if(attach)src else null
             val change=edit
-            val task=prompt
+            val question=prompt
+            val task=if(change)question else thread.takeLast(4).joinToString("\n"){"Запрос: "+it.first+"\nОтвет: "+it.second}.takeLast(12000)+"\n"+question
             scope.launch{
                 try{
                     require((source?.length?:0)<=80000){"Слишком большой файл"}
                     val result=withContext(Dispatchers.IO){ask(url,Vault(s.prefs).read(url),model,task,source,change)}
-                    if(edit==change && (source!=null)==attach)answer=result
+                    if(edit==change && (source!=null)==attach){
+                        if(change)answer=result else {thread.add(question to result);prompt=""}
+                    }
                 }catch(e:Exception){s.error(e)}finally{busy=false}
             }
         },enabled=prompt.isNotBlank() && !busy){Text(if(busy)"Думаю…" else "Отправить")}
         if(answer.isNotBlank()){
             androidx.compose.foundation.text.selection.SelectionContainer{
                 Text(answer,Modifier.fillMaxWidth().background(colors.surfaceContainer,curve).padding(14.dp),fontFamily=if(edit)mono else MaterialTheme.typography.bodyMedium.fontFamily)
+            }
+            if(edit && src!=null){
+                Text("Изменения",fontWeight=FontWeight.Bold)
+                val before=src.lines()
+                val after=answer.lines()
+                val start=before.zip(after).takeWhile{it.first==it.second}.size
+                val end=before.asReversed().zip(after.asReversed()).takeWhile{it.first==it.second}.size.coerceAtMost(minOf(before.size,after.size)-start)
+                Text(before.drop(start).dropLast(end).joinToString("\n"){"− $it"}.take(1800),color=colors.error,fontFamily=mono)
+                Text(after.drop(start).dropLast(end).joinToString("\n"){"+ $it"}.take(1800),color=colors.primary,fontFamily=mono)
+                TextButton({answer=""}){Text("Отклонить")}
             }
             if(edit && apply!=null)Button({apply(answer)}){Text("Заменить файл этим кодом")}
         }

@@ -92,6 +92,7 @@ class Session(val ctx:MainActivity){
         set(value){style=value; value.save(prefs)}
     var auto by mutableStateOf(prefs.getBoolean("auto",true))
     var wrap by mutableStateOf(prefs.getBoolean("wrap",true))
+    var haptics by mutableStateOf(prefs.getBoolean("vibrate",true))
     var complete by mutableStateOf(prefs.getBoolean("complete",true))
 
     var size by mutableIntStateOf(prefs.getInt("size",14))

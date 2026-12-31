@@ -2,7 +2,7 @@
   "id": "axon.web",
   "name": "Web Kit",
   "version": "1.0.0",
-  "description": "Команды HTML и шаблоны для CSS и JavaScript.",
+  "description": "Автодополнение, шаблоны и команды для HTML, CSS и JavaScript.",
   "commands": [
     {
       "title": "Обернуть в div",
@@ -42,6 +42,76 @@
       "ext": "css",
       "label": "flex",
       "body": "display: flex;\nalign-items: center;\njustify-content: center;"
+    },
+    {
+      "label": "console.log",
+      "ext": "js",
+      "body": "console.log(${1})"
+    },
+    {
+      "label": "console.error",
+      "ext": "js",
+      "body": "console.error(${1})"
+    },
+    {
+      "label": "document.querySelector",
+      "ext": "js",
+      "body": "document.querySelector(${1})"
+    },
+    {
+      "label": "document.getElementById",
+      "ext": "js",
+      "body": "document.getElementById(${1})"
+    },
+    {
+      "label": "addEventListener",
+      "ext": "js",
+      "body": "addEventListener(${1})"
+    },
+    {
+      "label": "setTimeout",
+      "ext": "js",
+      "body": "setTimeout(${1})"
+    },
+    {
+      "label": "setInterval",
+      "ext": "js",
+      "body": "setInterval(${1})"
+    },
+    {
+      "label": "fetch",
+      "ext": "js",
+      "body": "fetch(${1})"
+    },
+    {
+      "label": "JSON.stringify",
+      "ext": "js",
+      "body": "JSON.stringify(${1})"
+    },
+    {
+      "label": "JSON.parse",
+      "ext": "js",
+      "body": "JSON.parse(${1})"
+    },
+    {
+      "label": "parseInt",
+      "ext": "js",
+      "body": "parseInt(${1})"
+    },
+    {
+      "label": "alert",
+      "ext": "js",
+      "body": "alert(${1})"
+    },
+    {
+      "label": "Array.from",
+      "ext": "js",
+      "body": "Array.from(${1})"
+    },
+    {
+      "label": "Promise.resolve",
+      "ext": "js",
+      "body": "Promise.resolve(${1})"
     }
   ]
 }

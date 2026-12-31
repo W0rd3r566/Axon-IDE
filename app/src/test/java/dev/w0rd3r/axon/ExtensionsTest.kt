@@ -12,7 +12,8 @@ class ExtensionsTest {
 
     @Test fun bundled(){
         val plugins=File(assets,"extensions").listFiles()!!.map{parsePlugin(it.readText(),true)}
-        assertEquals(8,plugins.map{it.id}.distinct().size)
+        assertTrue(plugins.any { it.snippets.any { sn -> sn.getString("label")=="print" && sn.getString("ext")=="py" } })
+        assertEquals(9,plugins.map{it.id}.distinct().size)
         assertEquals(15,plugins.sumOf{it.commands.size})
         val custom=parsePlugin(example)
         assertEquals("my.slug",custom.id)

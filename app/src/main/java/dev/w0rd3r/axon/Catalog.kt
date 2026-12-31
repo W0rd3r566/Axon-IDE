@@ -42,12 +42,12 @@ private val pictures=mapOf("axon.kotlin" to "kotlin","axon.python" to "python","
     "axon.markdown" to "markdown","axon.json" to "json")
 
 @Composable fun ExtensionMark(item:Extension,small:Boolean=false){
-    val logo=pictures[item.id]
+    val logo=pictures[item.id]?.takeIf{item.snippets.isEmpty()}
     val icon=when(item.id){
         "axon.lines"->icons.FormatLineSpacing
         "axon.colors"->icons.Palette
         "axon.tasks"->icons.Checklist
-        else -> icons.Extension
+        else -> if(item.snippets.isNotEmpty()) icons.Code else icons.Extension
     }
     val color=when(item.id){
         "axon.tasks"->Color(0xFFFFCF85)
@@ -185,6 +185,14 @@ private val pictures=mapOf("axon.kotlin" to "kotlin","axon.python" to "python","
             },enabled=!working && prompt.isNotBlank()){Text("Сгенерировать")}
         }
         "edit"->Popup("Плагин JSON",close){
+            var link by remember{mutableStateOf("")}
+            Field("Ссылка на плагин в GitHub",link){link=it}
+            TextButton({
+                val url=link.trim().replace("https://github.com/","https://raw.githubusercontent.com/").replace("/blob/","/")
+                if(url.startsWith("https://raw.githubusercontent.com/") && url.endsWith(".json")){
+                    s.task({get(url){parsePlugin(it.bounded(200000).decodeToString())}}){item=it;raw=it.json;mode="review"}
+                }else note="Нужна ссылка на JSON из GitHub"
+            }){Text("Загрузить для проверки")}
             Field("Манифест",raw,lines=6){raw=it;note=""}
             if(note!="")Text(note,color=colors.error)
             TextButton({raw=s.ctx.assets.open("example.axon.json").bufferedReader().use{it.readText()};note=""}){Text("Подставить пример")}

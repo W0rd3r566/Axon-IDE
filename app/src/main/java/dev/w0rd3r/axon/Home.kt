@@ -144,50 +144,8 @@ private val symbols=listOf(icons.Folder,icons.AutoAwesome,icons.Extension,icons.
     }
 }
 
-@Composable private fun EmptyArt(){
-    val primary=colors.primary
-    val t=remember{Animatable(0f)}
-    val design=appearance.current
-    LaunchedEffect(design.speed){if(design.still)t.snapTo(1f) else t.animateTo(1f,spring(.62f,if(design.fast)430f else 115f))}
-    Box(Modifier.size(276.dp,184.dp),contentAlignment=Alignment.Center){
-        Canvas(Modifier.fillMaxSize()){
-            val r=68.dp.toPx()
-            val a=t.value
-            drawCircle(Brush.radialGradient(listOf(primary.copy(.13f),Color.Transparent),center,r*1.45f),r*1.45f)
-            rotate(-17f*a){
-                drawOval(primary.copy(.33f),center-Offset(r*1.84f,r*.76f),Size(r*3.68f,r*1.52f),style=Stroke(1.dp.toPx()))
-                drawCircle(Mint,4.dp.toPx(),center+Offset(r*1.48f,r*.45f))
-            }
-            rotate(27f*a){
-                drawOval(primary.copy(.19f),center-Offset(r*1.54f,r*.86f),Size(r*3.08f,r*1.72f),style=Stroke(1.dp.toPx()))
-            }
-        }
-        Box(Modifier.graphicsLayer{scaleX=t.value;scaleY=t.value;rotationZ=-7f*t.value}.size(105.dp,91.dp)
-            .background(Brush.linearGradient(listOf(primary.copy(.32f),primary.copy(.08f))),RoundedCornerShape(27.dp))
-            .border(1.dp,primary.copy(.4f),RoundedCornerShape(27.dp)),contentAlignment=Alignment.Center){
-            Icon(icons.Terminal,null,Modifier.size(56.dp),tint=primary)
-        }
-        listOf(Triple("kotlin",-92,-25),Triple("python",89,-32),Triple("javascript",-60,56)).forEachIndexed{i,(name,x,y)->
-            Box(Modifier.graphicsLayer{
-                translationX=x.dp.toPx()*t.value
-                translationY=y.dp.toPx()*t.value
-                rotationZ=(if(i==1)14f else -12f)*t.value
-                alpha=t.value.coerceIn(0f,1f)
-            }.size(if(i==2)40.dp else 48.dp).background(colors.surfaceContainer,RoundedCornerShape(15.dp))
-                .border(1.dp,Color.White.copy(.08f),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){
-                Logo(name,if(i==2)21.dp else 26.dp)
-            }
-        }
-    }
-}
-
 @Composable private fun EmptyProjects(s:Session,openFile:()->Unit){
-    Column(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=16.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        EmptyArt()
-        Spacer(Modifier.height(18.dp))
-        Text("Первый проект",fontSize=28.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.7).sp)
-        Text("Выбери язык, открой файл или импортируй\nрепозиторий с GitHub.",Modifier.padding(top=9.dp,bottom=24.dp),
-            color=Muted,fontSize=15.sp,textAlign=TextAlign.Center,lineHeight=21.sp)
+    Column(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
         Button({s.dialog="create"},Modifier.fillMaxWidth().height(56.dp),shape=curve){
             Icon(icons.Add,null);Text("  Новый проект",fontWeight=FontWeight.Bold,fontSize=16.sp)
         }
@@ -266,8 +224,8 @@ private val symbols=listOf(icons.Folder,icons.AutoAwesome,icons.Extension,icons.
         },label="sections"){page->
             val empty=page==0 && s.list.isEmpty()
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(17.dp,6.dp,17.dp,20.dp),
-                verticalArrangement=if(empty)Arrangement.Center else Arrangement.spacedBy(10.dp)){
-                if(!empty)item{
+                verticalArrangement=Arrangement.spacedBy(10.dp)){
+                item{
                     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=8.dp,bottom=6.dp)){
                         Text(titles[page],Modifier.weight(1f),fontSize=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp)
                         if(page==0 && s.list.size>1)Glyph(Icons.AutoMirrored.Rounded.Sort,"Порядок"){reverse=!reverse}
