@@ -13,4 +13,12 @@ body{background:#121519;color:#e3e7ed;color-scheme:dark;--size:14px;--accent:#ad
 .cm-editor .cm-gutterElement{font-size:.92em}
 .cm-editor .cm-panels{font:13px sans-serif}
 .cm-editor .cm-panel.cm-search input{max-width:38vw}
+#root .cm-editor{width:auto}
+#root .cm-tooltip.cm-tooltip-autocomplete{background:var(--bg);color:var(--fg);border:1px solid var(--selection);border-radius:15px;overflow:hidden;box-shadow:0 6px 24px #0004}
+#root .cm-tooltip.cm-tooltip-autocomplete>ul{font:14px Jet,monospace;max-height:min(190px,42vh);padding:4px;box-sizing:border-box;min-width:min(238px,74vw)}
+#root .cm-tooltip.cm-tooltip-autocomplete>ul>li{padding:0 9px;line-height:38px;border-radius:11px}
+#root .cm-tooltip.cm-tooltip-autocomplete li[aria-selected]{color:var(--fg);background:var(--active)}
+#root .cm-completionMatchedText{text-decoration:none;color:var(--type);font-weight:bold}
+#root .cm-completionDetail{color:var(--comment);font-style:normal}
+#root .cm-completionIcon-snippet:after{content:"ƒ";color:var(--keyword)}
 </style></head><body><div id="root"></div><script src="generated/editor.js"></script></body></html>

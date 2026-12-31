@@ -128,16 +128,25 @@ import java.io.File
     val url=s.prefs.getString("url",ENDPOINT)!!
     val model=s.prefs.getString("model","gpt-4.1-mini")!!
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text(model,color=colors.primary,fontWeight=FontWeight.Bold)
-        Sub("Запрос отправится на $url.")
-        if(src==null)TextButton({s.settingsPage=2;s.page=3}){Text("Настроить модель и API")}
+        Surface(shape=curve,color=colors.surfaceContainerHigh){
+            Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                Column(Modifier.weight(1f)){
+                    Text(model,color=colors.primary,fontWeight=FontWeight.Bold,maxLines=1)
+                    Sub(url)
+                }
+                if(src==null)Glyph(icons.Settings,"Настроить модель и API"){s.settingsPage=2;s.page=3}
+            }
+        }
         if(src!=null){
             Toggle(if(apply==null)"Приложить вывод" else "Приложить весь файл",attach){attach=it;edit=false;answer="";thread.clear()}
             if(attach && apply!=null)Toggle("Предложить правку",edit){edit=it;answer=""}
         }
         thread.forEach{(q,a)->
             Surface(shape=curve,color=colors.primaryContainer,modifier=Modifier.align(Alignment.End)){Text(q,Modifier.padding(12.dp))}
-            androidx.compose.foundation.text.selection.SelectionContainer{Text(a)}
+            a.split("```").forEachIndexed{i,part->
+                if(i%2==1)CodeCard(part.substringAfter('\n',part).trimEnd())
+                else if(part.isNotBlank())androidx.compose.foundation.text.selection.SelectionContainer{Text(part.trim())}
+            }
         }
         if(thread.isNotEmpty())TextButton({thread.clear();answer=""}){Text("Новый чат")}
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
@@ -145,7 +154,8 @@ import java.io.File
                 AssistChip(onClick={prompt=q;edit=false;answer=""},label={Text(q)})
             }
         }
-        Field("Сообщение",prompt,lines=2){prompt=it}
+        OutlinedTextField(prompt,{prompt=it},Modifier.fillMaxWidth(),enabled=!busy,minLines=2,maxLines=7,shape=curve,placeholder={Text("Спроси про код…")})
+        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         Button({
             busy=true;answer=""
             val source=if(attach)src else null
@@ -161,7 +171,10 @@ import java.io.File
                     }
                 }catch(e:Exception){s.error(e)}finally{busy=false}
             }
-        },enabled=prompt.isNotBlank() && !busy){Text(if(busy)"Думаю…" else "Отправить")}
+        },enabled=prompt.isNotBlank() && !busy,modifier=Modifier.align(Alignment.End)){
+            Icon(icons.Send,null,Modifier.size(18.dp))
+            Text(if(busy)"  Отправлено" else "  Отправить")
+        }
         if(answer.isNotBlank()){
             androidx.compose.foundation.text.selection.SelectionContainer{
                 Text(answer,Modifier.fillMaxWidth().background(colors.surfaceContainer,curve).padding(14.dp),fontFamily=if(edit)mono else MaterialTheme.typography.bodyMedium.fontFamily)

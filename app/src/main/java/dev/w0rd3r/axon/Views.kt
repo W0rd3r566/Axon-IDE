@@ -157,7 +157,16 @@ class Buffer(val s:Session,val dir:File) {
             path=name
             s.prefs.edit().putString(prefsKey,name).apply()
             view.evaluateJavascript("(()=>{"+js+";return true})()"){ok->
-                if(ok!="true")plain=true else view.postInvalidate()
+                if(ok!="true")plain=true else {
+                    view.postInvalidate()
+                    view.postDelayed({
+                        if(path==name && !plain && view.isShown && view.height>0){
+                            view.evaluateJavascript("document.querySelector('.cm-line')?.getBoundingClientRect().height>0"){visible->
+                                if(visible=="false" && path==name)flush{plain=true}
+                            }
+                        }
+                    },850)
+                }
             }
         }.onFailure(s::error)
     }
@@ -487,9 +496,9 @@ class Buffer(val s:Session,val dir:File) {
 @Composable private fun ColumnScope.PlainFile(b:Buffer,name:String,main:Boolean,close:()->Unit){
     var body by remember{mutableStateOf(b.dir.child(name).sourceText())}
     var error by remember{mutableStateOf("")}
-    BackHandler{if(body==b.dir.child(name).sourceText())close() else error="Сначала сохрани файл"}
+    BackHandler{if(body==b.dir.child(name).sourceText())b.s.open(null) else error="Сначала сохрани файл"}
     Row(verticalAlignment=Alignment.CenterVertically){
-        Text(if(main)"Простой режим" else name,Modifier.weight(1f),maxLines=1)
+        Text(name,Modifier.weight(1f),maxLines=1)
         TextButton({
             runCatching{
                 if(main){
