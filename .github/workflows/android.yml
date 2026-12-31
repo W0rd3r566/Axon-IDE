@@ -83,19 +83,3 @@ jobs:
           TAG: ${{ needs.build.outputs.tag }}
         run: |
           gh release create "$TAG" Axon-IDE.apk Axon-IDE.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Axon IDE $TAG" --generate-notes
-  transfer:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: unsigned
-      - env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eo pipefail
-          sha256sum app-release-unsigned.apk
-          jq -n --rawfile content <(base64 -w0 app-release-unsigned.apk) '{content:$content,encoding:"base64"}' | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq .sha
