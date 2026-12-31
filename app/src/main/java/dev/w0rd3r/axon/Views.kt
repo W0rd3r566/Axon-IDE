@@ -291,7 +291,7 @@ class Buffer(val s:Session,val dir:File) {
     var cmd by remember{mutableStateOf("")}
     var newName by remember{mutableStateOf("")}
     val keyboard=LocalSoftwareKeyboardController.current
-    val paths=remember(panel){dir.paths()}
+    val paths=remember(panel,b.ready,b.path){dir.paths()}
     LaunchedEffect(b.ready){
         if(b.ready){
             b.symbols=withContext(Dispatchers.IO){dir.projectWords()}
@@ -343,7 +343,7 @@ class Buffer(val s:Session,val dir:File) {
                                     11->b.act("unfoldAll")
                                     12->if(b.path!="")b.flush{split="";b.plain=true}
                                     14->b.flush{panel="git"}
-                                    13->panel="termux"
+                                    13->b.flush{panel="termux"}
                                     0->panel="new";5->{terminal=false;b.flush{hide();s.open(null)}};else->b.act(listOf("","search","undo","redo","complete")[i])}
     }
     BackHandler{back()}
@@ -355,12 +355,12 @@ class Buffer(val s:Session,val dir:File) {
     }
     val wide=LocalConfiguration.current.screenWidthDp>=680
     var sidebar by remember{mutableStateOf(true)}
-    val fileList=remember(panel,b.ready,b.path){dir.paths()}
+    val fileList=paths
     Row(Modifier.fillMaxSize().onPreviewKeyEvent{event->
         val k=event.nativeKeyEvent
         if(k.isCtrlPressed && k.isShiftPressed && k.keyCode==android.view.KeyEvent.KEYCODE_P && k.action==0){choose(19);true}else false
     }){
-        if(wide && sidebar && split=="")Column(Modifier.width(208.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(6.dp)){
+        if(wide && sidebar && split=="" && run=="")Column(Modifier.width(208.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(6.dp)){
             TextButton({panel="new"}){Text("Новый файл")}
             ProjectTree(b,fileList){if(it!="")b.open(it)}
         }
@@ -452,7 +452,7 @@ class Buffer(val s:Session,val dir:File) {
                 AndroidView({b.view},Modifier.fillMaxSize())
             }
             if(b.savingError!="")Text(b.savingError,color=colors.error)
-            Row(Modifier.fillMaxWidth().background(colors.surfaceContainer).height(42.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+            Row(Modifier.fillMaxWidth().pointerInput(Unit){detectVerticalDragGestures{_,delta->if(delta>6f)keyboard?.hide()}}.background(colors.surfaceContainer).height(42.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
                 TextButton({terminal=!terminal;hide()}){Icon(icons.Terminal,null,Modifier.size(20.dp));Text("  Терминал")}
                 TextButton({
                     val html=if(b.path.endsWith(".html"))b.path else paths.firstOrNull{it.endsWith("index.html")}
@@ -511,8 +511,8 @@ class Buffer(val s:Session,val dir:File) {
                 if(name.contains(query,true))TextButton({choose(i)}){Text(name)}
             }
         }
-        "agent"->AgentPanel(b,source,close)
-        "termux"->TermuxPanel(s,close)
+        "agent"->AgentPanel(b,source,close){html->b.flush{close();debug="";run=html}}
+        "termux"->TermuxPanel(b,close)
         "git"->GitPanel(b,close)
         "split"->Popup("Второй файл",close){
             paths.filter{it!=b.path}.forEach{n->TextButton({
@@ -617,19 +617,99 @@ class Buffer(val s:Session,val dir:File) {
     TextField(body,{body=it},Modifier.fillMaxWidth().weight(1f),textStyle=androidx.compose.ui.text.TextStyle(fontFamily=mono,fontSize=b.s.size.sp))
 }
 
-@Composable private fun TermuxPanel(s:Session,close:()->Unit){
+@Composable private fun TermuxPanel(b:Buffer,close:()->Unit){
+    val s=b.s
     val permission="com.termux.permission.RUN_COMMAND"
     val request=rememberLauncherForActivityResult(RequestPermission()){if(!it)s.toast("Нет разрешения Termux")}
     var command by remember{mutableStateOf("")}
+    var target by remember{mutableStateOf("")}
+    var packageName by remember{mutableStateOf("")}
+    var selected by remember{mutableIntStateOf(0)}
+    var remotePath by remember{mutableStateOf("")}
+    var download by remember{mutableStateOf(true)}
+    var received by remember{mutableStateOf<String?>(null)}
+    fun localPath(uri:android.net.Uri):String{
+        val id=android.provider.DocumentsContract.getDocumentId(uri)
+        val path=when{
+            id.startsWith("/data/data/com.termux/files/home/")->id
+            id.startsWith("primary:Download/")->"/storage/emulated/0/"+id.substringAfter(':')
+            else->error("Выбери домашнюю папку Termux или Download во внутренней памяти")
+        }
+        require(path.matches(Regex("""[/a-zA-Z0-9._ -]+""")) && !path.contains("..")){"Выбери простое имя файла"}
+        return path
+    }
+    val fetch=rememberLauncherForActivityResult(OpenDocument()){uri->
+        if(uri!=null)s.task({s.ctx.contentResolver.openInputStream(uri)!!.use{it.bounded(MAX_TEXT).decodeToString(throwOnInvalidSequence=true)}.also{require('\u0000' !in it)}}){received=it}
+    }
+    val transfer=rememberLauncherForActivityResult(CreateDocument("text/plain")){uri->
+        if(uri!=null)s.task({
+            val path=localPath(uri)
+            require(target.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*")))
+            require(remotePath.matches(Regex("/[a-zA-Z0-9_./-]+"))){"Нужен абсолютный путь без пробелов"}
+            if(!download)s.ctx.contentResolver.openOutputStream(uri,"wt")!!.use{it.write(b.dir.child(b.path).sourceText().toByteArray())}
+            if(download)"scp '$target:$remotePath' '$path'" else "scp '$path' '$target:$remotePath'"
+        }){command=it}
+    }
+    val export=rememberLauncherForActivityResult(CreateDocument("application/zip")){uri->
+        if(uri!=null)s.task({
+            val path=localPath(uri)
+            s.ctx.contentResolver.openOutputStream(uri,"wt")!!.use{b.dir.archive(it)}
+            path
+        }){path->
+            command="""(
+set -e
+work=${'$'}(mktemp -d)
+unzip -q '$path' -d "${'$'}work"
+cd "${'$'}work"
+if [ -f web/package-lock.json ]; then (cd web && npm ci && npm run build); fi
+if [ -f gradlew ]; then runner=(bash gradlew); else runner=(gradle); fi
+args=()
+if command -v aapt2 >/dev/null; then args+=("-Pandroid.aapt2FromMavenOverride=${'$'}(command -v aapt2)"); fi
+"${'$'}{runner[@]}" assembleDebug "${'$'}{args[@]}"
+find "${'$'}work" -name '*.apk'
+)"""
+        }
+    }
     Popup("Termux",close){
         Sub("Команда запустится в домашней папке Termux, за пределами проекта Axon.")
         Text("Для подключения в ~/.termux/termux.properties включи allow-external-apps=true. Выполняй только проверенные команды.")
-        Row(Modifier.horizontalScroll(rememberScrollState())){
-            listOf("SSH" to "ssh ","pip" to "python -m pip install ","npm" to "npm install ","Gradle" to "bash gradlew assembleDebug").forEach{(name,cmd)->
-                TextButton({command=cmd}){Text(name)}
+        Options(listOf("Shell","SSH","Пакеты","APK"),selected){selected=it;command=""}
+        if(selected==1){
+            Field("user@host",target){target=it.trim()}
+            TextButton({
+                if(target.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*")))command="ssh "+target
+                else s.toast("Введи user@host")
+            }){Text("Подготовить SSH")}
+            Field("Путь на сервере",remotePath){remotePath=it.trim()}
+            Text("Для SCP выбери промежуточный файл в Termux. Отправка заменит файл на сервере. Проверь команду перед запуском.",fontSize=13.sp)
+            Row{
+                TextButton({download=true;transfer.launch("axon-remote.txt")}){Text("Скачать")}
+                TextButton({download=false;transfer.launch("axon-local.txt")},enabled=b.path.isNotBlank()){Text("Отправить файл")}
+            }
+            TextButton({fetch.launch(arrayOf("*/*"))}){Text("Прочитать скачанный файл")}
+            received?.let{data->
+                CodeCard(data.take(3000))
+                Button({b.act("replace",data);close()},enabled=b.path.isNotEmpty() && data.isNotBlank()){Text("Заменить ${b.path}")}
             }
         }
-        Field("Команда",command){command=it}
+        if(selected==2){
+            Field("Пакет",packageName){packageName=it.trim()}
+            Sub("Установка в окружение Termux. Встроенный Python использует Skulpt.")
+            Row{
+                listOf("pip" to "python -m pip install ","npm" to "npm install ").forEach{(name,prefix)->
+                    TextButton({
+                        if(packageName.matches(Regex("[@a-zA-Z0-9_][@a-zA-Z0-9_/.-]*")))command=prefix+packageName
+                        else s.toast("Укажи название пакета")
+                    }){Text(name)}
+                }
+            }
+        }
+        if(selected==3){
+            Text("Сохрани ZIP в домашнюю папку Termux. Для сборки нужны JDK, Android SDK, unzip и совместимый aapt2. Запускай Gradle только в доверенных проектах.")
+            Button({export.launch("axon-source.zip")}){Text("Подготовить assembleDebug")}
+        }
+        if(selected==3 && command.isNotEmpty())CodeCard(command)
+        else Field("Команда",command){command=it}
         TextButton({request.launch(permission)}){Text("Разрешить подключение")}
         Button({
             runCatching{
@@ -646,7 +726,7 @@ class Buffer(val s:Session,val dir:File) {
     }
 }
 
-@Composable private fun AgentPanel(b:Buffer,source:String,close:()->Unit){
+@Composable private fun AgentPanel(b:Buffer,source:String,close:()->Unit,preview:(String)->Unit){
     val s=b.s
     val current=b.path
     val url=s.prefs.getString("url",ENDPOINT)!!
@@ -654,11 +734,14 @@ class Buffer(val s:Session,val dir:File) {
     var prompt by remember{mutableStateOf("")}
     var changes by remember{mutableStateOf(emptyMap<String,String>())}
     val chosen=remember{mutableStateListOf<String>()}
+    val applied=remember{mutableStateMapOf<String,Pair<String?,String>>()}
+    var filter by remember{mutableStateOf("")}
     val files=remember{b.dir.paths().filter{!it.split('/').any{part->part.startsWith(".")}}}
     Popup("Агент",close){
         Text("Выбранные файлы и запрос получит $url")
         Field("Задача",prompt,lines=2){prompt=it}
-        files.take(40).forEach{n->Toggle(n,n in chosen){if(it)chosen.add(n) else chosen.remove(n)}}
+        if(files.size>12)Field("Найти файл",filter){filter=it}
+        files.filter{it.contains(filter,true)}.take(40).forEach{n->Toggle(n,n in chosen){if(it)chosen.add(n) else chosen.remove(n)}}
         Button({
             val names=chosen.toList()
             val task=prompt
@@ -677,6 +760,28 @@ class Buffer(val s:Session,val dir:File) {
                 }
             }){changes=it}
         },enabled=prompt.isNotBlank() && !s.loading){Text(if(s.loading)"Подготовка…" else "Предложить изменения")}
+        if(applied.isNotEmpty()){
+            Text("Применено · "+applied.size,fontWeight=FontWeight.Bold)
+            applied.toMap().forEach{(n,revision)->
+                TextButton({
+                    b.flush{
+                        runCatching{
+                            val file=b.dir.child(n)
+                            check(file.isFile && file.sourceText()==revision.second){"Файл уже изменился"}
+                            val saved=revision.first
+                            if(n==current)b.act("replace",saved.orEmpty())
+                            else if(saved==null)check(file.delete())
+                            else b.persist(n,saved)
+                            b.view.evaluateJavascript("editor.forget("+JSONObject.quote(n)+")",null)
+                            applied.remove(n)
+                        }.onFailure(s::error)
+                    }
+                }){Text("Откатить · $n")}
+            }
+            val index=b.dir.paths().firstOrNull{it.endsWith("index.html")}?:b.dir.paths().firstOrNull{it.endsWith(".html")}
+            if(index!=null)Button({preview(index)}){Text("Открыть превью сайта")}
+        }
+        if(changes.isNotEmpty())Sub("После применения можно открыть превью и передать вывод ассистенту.")
         changes.forEach{(n,body)->
             val file=b.dir.child(n)
             Text(n,fontWeight=FontWeight.Bold)
@@ -685,15 +790,16 @@ class Buffer(val s:Session,val dir:File) {
             Row{
                 Button({
                     runCatching{
+                        val original=if(file.exists())file.sourceText() else null
                         if(n==current){
-                            check(file.sourceText()==source)
+                            check(original==source)
                             b.act("replace",body)
                         }else{
                             if(!file.exists()){file.parentFile!!.mkdirs();check(file.createNewFile())}
                             b.persist(n,body)
                             b.view.evaluateJavascript("editor.forget("+JSONObject.quote(n)+")",null)
                         }
-                        changes=changes-n
+                        applied[n]=original to body;changes=changes-n
                     }.onFailure(s::error)
                 }){Text("Применить")}
                 TextButton({changes=changes-n}){Text("Отклонить")}

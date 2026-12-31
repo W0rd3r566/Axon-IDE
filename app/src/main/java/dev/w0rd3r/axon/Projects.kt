@@ -143,7 +143,7 @@ val starters = linkedMapOf(
     "Markdown" to mapOf("README.md" to "# Проект\n")
 )
 
-fun File.paths() = walkTopDown().filter { it.isFile && !it.name.startsWith(".axon-") }
+fun File.paths() = walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) && it.name!=".git" }.filter { !Files.isSymbolicLink(it.toPath()) && it.isFile && !it.name.startsWith(".axon-") }
     .map { it.relativeTo(this).invariantSeparatorsPath }.toList().sortedWith(
         compareBy<String> { listOf("index.html","main.py","main.js","main.lua").indexOf(it).let { i -> if(i<0) 4 else i } }.thenBy { it }
     )

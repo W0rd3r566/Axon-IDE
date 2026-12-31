@@ -178,6 +178,7 @@ import java.util.concurrent.TimeUnit
             val command=line.trim()
             line=""
             job=scope.launch{
+                yield()
                 val result=runCatching{
                     if(command=="cd" || command.startsWith("cd ")){
                         val next=if(command=="cd")b.dir else File(cwd,command.drop(3).trim()).canonicalFile

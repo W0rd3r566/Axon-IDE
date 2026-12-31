@@ -48,6 +48,7 @@ export function inline(id,text){
   active.dispatch({effects:offer.of(text.split(/\r?\n/)[0].slice(0,240))})
 }
 export function format(v){
+  if(v.state.doc.length>100000)return
   if(["json","js","ts","jsx","tsx","html","htm","css","java","cpp","c","rs","xml","php"].includes(config.ext)){
     const changes=indentRange(v.state,0,v.state.doc.length)
     if(!changes.empty)v.dispatch({changes})

@@ -125,7 +125,7 @@ function load(path, text, opts){
   view=new EditorView({state,parent:document.querySelector("#root")})
 
   attach(view,{...opts,ext})
-  view.dom.style.fontVariantLigatures=opts.ligatures===false?"none":"common-ligatures contextual"
+  view.contentDOM.style.fontVariantLigatures=opts.ligatures===false?"none":"common-ligatures contextual"
   const pos=state.selection.main.head, line=state.doc.lineAt(pos)
   Axon.position(line.number,pos-line.from+1)
   map.style.display=opts.map?"block":"none"

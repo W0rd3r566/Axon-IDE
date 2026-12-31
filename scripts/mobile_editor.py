@@ -52,4 +52,42 @@ with sync_playwright() as pw:
     p.evaluate('editor.command("jump","12900")')
     p.wait_for_timeout(350)
     assert not errors,errors
+
+    p.reload()
+    p.evaluate("window.Axon={save(){},position(){}}")
+    p.evaluate("""()=>{
+     Axon.language=(id,text,row,col)=>setTimeout(()=>editor.response(id,['projectResult']),10)
+     Axon.predict=(id,l,r)=>setTimeout(()=>editor.inline(id,"icted"),10)
+     editor.load("remote.py","",{size:14,tab:4,complete:true,lsp:true,copilot:true,symbols:["projectThing"]})
+    }""")
+    p.locator('.cm-content').tap()
+    p.keyboard.type("proj",delay=85)
+    p.wait_for_timeout(450)
+    ls=p.locator('.cm-tooltip-autocomplete li').all_text_contents()
+    print(ls[:4])
+    assert any('projectThing' in x for x in ls) and any('projectResult' in x for x in ls)
+    p.wait_for_timeout(1300)
+    p.keyboard.press("Tab")
+    print(p.evaluate("editor.text()"))
+    assert p.evaluate("editor.text()")=="projicted"
+    p.evaluate("""editor.load('format.js','function plus(){\\nreturn 1;\\n}',{size:14,tab:2,format:true})""")
+    p.evaluate("editor.push()")
+    print(p.evaluate('editor.text()'))
+    assert '  return' in p.evaluate('editor.text()')
+    p.evaluate("editor.command('replace','const = ;')")
+    p.wait_for_timeout(1200)
+    assert p.locator('.cm-lintRange-error').count()>0
+    assert not errors,errors
+
+
+    p.goto('https://editor.axon.invalid/run.html')
+    p.evaluate("execute('lua','local x = 2\\nx=x+3\\nprint(x)',[2])")
+    p.get_by_text('Шаг',exact=True).wait_for(timeout=4000)
+    assert 'x = 2' in p.locator('body').inner_text()
+    p.get_by_text('Шаг',exact=True).click()
+    p.get_by_text('Продолжить').wait_for()
+    assert 'x = 5' in p.locator('body').inner_text()
+    p.get_by_text('Продолжить').click()
+    p.get_by_text('Готово').wait_for(timeout=4000)
+    assert not errors,errors
     print('ok')
