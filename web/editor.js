@@ -208,3 +208,15 @@ function navigate(e){
 map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);navigate(e)}
 map.onpointermove=e=>{if(map.hasPointerCapture(e.pointerId))navigate(e)}
 window.addEventListener("resize",overview)
+
+import {mark,info,patch} from "./live.js"
+import * as shared from "./together.js"
+window.studio={
+  mark:()=>mark(view),info,
+  patch:(pos,styles)=>{if(!patch(view,pos,styles))return false;push();return true},
+  start:(src,host,ext)=>{
+    const vars={bg:"#10131a",fg:"#e5ebfa",keyword:"#cdb6ff",string:"#82f6c1",type:"#adc6ff",arg:"#f5b889",method:"#fae29c",comment:"#8e99b2",active:"#202839",selection:"#345479",gutter:"flex"}
+    for(const [k,v] of Object.entries(vars))document.body.style.setProperty("--"+k,v)
+    shared.start(src,host,[mode(ext),theme,syntaxHighlighting(syntax)])
+  },receive:shared.receive,text:shared.text
+}

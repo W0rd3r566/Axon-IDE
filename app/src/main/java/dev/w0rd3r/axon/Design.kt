@@ -54,7 +54,7 @@ private val typography=Typography().run {
         bodyLarge=bodyLarge.sans(),bodyMedium=bodyMedium.sans(),bodySmall=bodySmall.sans(),
         labelLarge=labelLarge.sans(),labelMedium=labelMedium.sans(),labelSmall=labelSmall.sans())
 }
-private val presets=listOf("ADC6FF","86E6C7","CFB6FF","FFD082","FFAC91","FFAECB","9BDDFF","D8F284")
+val presets=listOf("ADC6FF","86E6C7","CFB6FF","FFD082","FFAC91","FFAECB","9BDDFF","D8F284")
 private val names=listOf("Голубой","Мята","Сирень","Песок","Персик","Роза","Лёд","Лайм")
 fun hex(value:String)=Color(android.graphics.Color.parseColor("#"+value))
 fun Color.rgb()="%06X".format(toArgb() and 0xffffff)

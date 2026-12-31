@@ -95,8 +95,9 @@ import java.io.File
         var token by remember{mutableStateOf("")}
         var stored by remember{mutableStateOf(p.contains("secret"))}
         Field("Base URL",url){url=it}
-        Field("Модель",model){model=it}
         Field(if(stored)"Новый ключ API" else "Ключ API",token,true){token=it}
+        key(url,token){ModelPicker(s,url,token,model){root,name->url=root;model=name;token="";stored=p.contains("secret")}}
+        Field("ID модели вручную",model){model=it}
         Row{
             Button({
                 runCatching{

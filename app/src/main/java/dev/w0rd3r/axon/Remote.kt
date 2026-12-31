@@ -182,3 +182,38 @@ class GitRemote(val repo:String,private val token:String){
         return item
     }
 }
+
+fun modelIds(raw:String):List<String>{
+    val parsed=JSONTokener(raw).nextValue()
+    val array=when(parsed){
+        is JSONArray->parsed
+        is JSONObject->parsed.optJSONArray("data")?:parsed.optJSONArray("models")?:parsed.optJSONObject("data")?.optJSONArray("models")
+        else->null
+    }?:error("В ответе нет списка моделей")
+    return (0 until array.length()).mapNotNull{index->
+        when(val v=array.opt(index)){
+            is String->v
+            is JSONObject->listOf("id","model","name").mapNotNull{v.opt(it) as? String}.firstOrNull{it.isNotBlank()}
+            else->null
+        }?.trim()?.takeIf{it.length in 1..220 && it.none(Char::isISOControl)}
+    }.distinct().sortedBy{it.lowercase()}.also{require(it.isNotEmpty()){"Список моделей пуст"}}
+}
+
+fun fetchModels(base:String,token:String):Pair<String,List<String>>{
+    val uri=URI(base)
+    require(uri.scheme=="https" && uri.host!=null && uri.userInfo==null && uri.query==null && uri.fragment==null){"Проверь HTTPS-адрес"}
+    val choices=if(uri.path.isNullOrEmpty())listOf("$base/v1","$base/api",base) else listOf(base)
+    for((i,root) in choices.withIndex()){
+        val c=connect("$root/models")
+        try{
+            c.instanceFollowRedirects=false
+            if(token.isNotBlank())c.setRequestProperty("Authorization","Bearer $token")
+            c.setRequestProperty("Accept","application/json")
+            val status=c.responseCode
+            if(status in listOf(404,405) && i<choices.lastIndex)continue
+            check(status in 200..299){when(status){401,403->"Проверь ключ и доступ к моделям";else->"Список моделей · HTTP $status"}}
+            return root to modelIds(c.inputStream.use{it.bounded(4000000).decodeToString()})
+        }finally{c.disconnect()}
+    }
+    error("Нет /models")
+}

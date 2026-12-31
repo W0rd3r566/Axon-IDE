@@ -48,7 +48,7 @@ private fun mime(file:String)=when(file.substringAfterLast('.').lowercase()){
     "svg"->"image/svg+xml"
     else->MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.substringAfterLast('.'))?:"text/plain"
 }
-private fun web(s:Session,project:File?,ready:(WebView)->Unit):WebView {
+fun web(s:Session,project:File?,ready:(WebView)->Unit):WebView {
     val host=if(project==null)"editor.axon.invalid" else "preview.axon.invalid"
     return WebView(s.ctx).apply {
         setBackgroundColor(hex(s.look.ink.first()).toArgb())
@@ -104,10 +104,11 @@ class Buffer(val s:Session,val dir:File) {
         val folder=versions(name)
         val copies=folder.listFiles().orEmpty().sortedByDescending{it.lastModified()}
         val now=System.currentTimeMillis()
-        if(copies.isEmpty() || now-copies.first().lastModified()>30000){
+        if(copies.isEmpty() || now-copies.first().lastModified()>1100){
             folder.mkdirs()
             File(folder,"$now").writeText(old)
-            copies.drop(11).forEach{it.delete()}
+            var bytes=old.toByteArray().size.toLong()
+            copies.forEachIndexed{i,f->bytes+=f.length();if(i>=70 || bytes>6000000)f.delete()}
         }
         file.writeSource(text)
         view.post{revision++}
@@ -279,7 +280,7 @@ class Buffer(val s:Session,val dir:File) {
     val b=remember{Buffer(s,dir)}
     var split by remember{mutableStateOf("")}
     var fraction by remember{mutableFloatStateOf(.38f)}
-    var selected by remember{mutableStateOf("")}
+
     var query by remember{mutableStateOf("")}
     var panel by remember{mutableStateOf("")}
     var debug by remember{mutableStateOf("")}
@@ -326,17 +327,27 @@ class Buffer(val s:Session,val dir:File) {
             }
         }
     }
-    val commands=listOf("Новый файл","Найти и заменить","Отменить","Повторить","Подсказки","К проектам","Поиск по проекту","История файла","Разделить экран","Следующее совпадение","Свернуть блоки","Развернуть блоки","Простой редактор","Открыть Termux","GitHub","Настройки проекта","Форматировать","Терминал Android","Отладчик Lua","Палитра команд")
+    fun tool(which:String){
+        hide()
+        if(b.path.isEmpty() || !b.ready){s.toast("Открой файл");return}
+        if(which=="live" && b.path.substringAfterLast('.').lowercase() !in webKinds){
+            val page=paths.firstOrNull{it.endsWith("index.html")}?:paths.firstOrNull{it.endsWith(".html")}
+            if(page==null){s.toast("Для Live нужен HTML");return}
+            b.flush{split="";b.open(page);panel=which}
+        }else b.flush{split="";panel=which}
+    }
+    val commands=listOf("Новый файл","Найти и заменить","Отменить","Повторить","Подсказки","К проектам","Поиск по проекту","История файла","Разделить экран","Следующее совпадение","Свернуть блоки","Развернуть блоки","Простой редактор","Открыть Termux","GitHub","Настройки проекта","Форматировать","Терминал Android","Отладчик Lua","Палитра команд","Axon Live","Time Machine","Replay","Together")
     fun choose(i:Int){
         menu=false;panel=""
         when(i){
+                                    in 20..23->tool(listOf("live","history","replay","together")[i-20])
                                     15->b.flush{panel="preferences"}
                                     16->b.act("format")
                                     17->b.flush{split="";panel="shell"}
                                     18->if(b.path.endsWith(".lua")){query="";panel="debug"}else s.toast("Открой файл Lua")
                                     19->{query="";panel="palette"}
                                     6->b.flush{query="";panel="find"}
-                                    7->b.flush{selected="";panel="history"}
+                                    7->tool("history")
                                     8->b.flush{panel="split"}
                                     9->b.act("multi")
                                     10->b.act("foldAll")
@@ -382,7 +393,7 @@ class Buffer(val s:Session,val dir:File) {
                     Glyph(icons.MoreVert,"Действия"){menu=true}
                     DropdownMenu(menu,{menu=false}){
                         DropdownMenuItem({Text("Палитра команд")},{choose(19)})
-                        commands.dropLast(1).forEachIndexed{i,t->
+                        commands.take(19).forEachIndexed{i,t->
                             DropdownMenuItem({Text(t)},{
                                 menu=false
                                 choose(i)
@@ -453,12 +464,18 @@ class Buffer(val s:Session,val dir:File) {
             }
             if(b.savingError!="")Text(b.savingError,color=colors.error)
             Row(Modifier.fillMaxWidth().pointerInput(Unit){detectVerticalDragGestures{_,delta->if(delta>6f)keyboard?.hide()}}.background(colors.surfaceContainer).height(42.dp).padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton({terminal=!terminal;hide()}){Icon(icons.Terminal,null,Modifier.size(20.dp));Text("  Терминал")}
+                Glyph(icons.Terminal,"Терминал"){terminal=!terminal;hide()}
+                TextButton({tool("live")},contentPadding=PaddingValues(3.dp)){
+                    Icon(icons.TouchApp,null,Modifier.size(17.dp));Text(" Live")
+                }
+                Glyph(icons.History,"Time Machine"){tool("history")}
+                Glyph(icons.Movie,"Replay"){tool("replay")}
+                Glyph(icons.Group,"Together"){tool("together")}
                 TextButton({
                     val html=if(b.path.endsWith(".html"))b.path else paths.firstOrNull{it.endsWith("index.html")}
                     if(html==null)launch(true) else b.flush{split=if(split=="/$html")"" else "/$html"}
-                }){Icon(icons.Visibility,null,Modifier.size(20.dp));Text("  Превью")}
-                Sub(b.cursor)
+                },contentPadding=PaddingValues(0.dp),modifier=Modifier.width(38.dp)){Icon(icons.Visibility,"Превью",Modifier.size(20.dp))}
+                if(LocalConfiguration.current.screenWidthDp>=385)Sub(b.cursor)
             }
             if(terminal){
                 Row{
@@ -507,8 +524,8 @@ class Buffer(val s:Session,val dir:File) {
         }
         "palette"->Popup("Команды",close){
             Field("Найти команду",query){query=it}
-            commands.dropLast(1).forEachIndexed{i,name->
-                if(name.contains(query,true))TextButton({choose(i)}){Text(name)}
+            commands.forEachIndexed{i,name->
+                if(i!=19 && name.contains(query,true))TextButton({choose(i)}){Text(name)}
             }
         }
         "agent"->AgentPanel(b,source,close){html->b.flush{close();debug="";run=html}}
@@ -520,15 +537,9 @@ class Buffer(val s:Session,val dir:File) {
             }){Text(n)}}
             if(paths.size<=1)TextButton({panel="new"}){Text("Создать второй файл")}
         }
-        "history"->Popup("История файла",close){
-            val copies=b.versions(b.path).listFiles().orEmpty().sortedByDescending{it.lastModified()}
-            if(copies.isEmpty())Sub("Копия появится после первого изменения")
-            copies.forEach{f->TextButton({selected=f.name}){Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(f.lastModified())))}}
-            copies.find{it.name==selected}?.let{f->
-                CodeCard(f.readText().take(4000))
-                Button({b.act("replace",f.readText());close()}){Text("Восстановить")}
-            }
-        }
+        "history","replay"->Timeline(b,panel=="replay",close)
+        "live"->Live(b,close)
+        "together"->Together(s,b,close)
         "find"->Popup("Поиск по проекту",close){
             Field("Текст",query){query=it}
             val hits by produceState<List<Triple<String,Int,String>>>(emptyList(),query){

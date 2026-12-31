@@ -144,18 +144,27 @@ private val symbols=listOf(icons.Folder,icons.AutoAwesome,icons.Extension,icons.
     }
 }
 
-@Composable private fun EmptyProjects(s:Session,openFile:()->Unit){
-    Column(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalAlignment=Alignment.CenterHorizontally){
-        Button({s.dialog="create"},Modifier.fillMaxWidth().height(56.dp),shape=curve){
-            Icon(icons.Add,null);Text("  Новый проект",fontWeight=FontWeight.Bold,fontSize=16.sp)
+@Composable private fun StartProjects(s:Session,openFile:()->Unit,join:()->Unit){
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        Surface({s.dialog="create"},Modifier.fillMaxWidth(),shape=RoundedCornerShape(topStart=26.dp,topEnd=26.dp,bottomStart=10.dp,bottomEnd=10.dp),color=colors.primary){
+            Row(Modifier.padding(18.dp),verticalAlignment=Alignment.CenterVertically){
+                Icon(icons.Add,null,Modifier.size(28.dp))
+                Text("Новый проект",Modifier.weight(1f).padding(start=12.dp),fontSize=22.sp,fontWeight=FontWeight.Bold)
+                Icon(icons.NorthEast,null,Modifier.size(22.dp))
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-            listOf("Открыть","GitHub").forEachIndexed{i,label->
-                Surface({if(i==0)openFile()else s.dialog="github"},Modifier.weight(1f).height(53.dp),shape=curve,color=colors.surfaceContainer){
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-                        if(i==0)Icon(icons.FolderOpen,null)else Logo("github",23.dp)
-                        Text("  $label",fontWeight=FontWeight.Medium)
+        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            listOf("Открыть","GitHub","Together").forEachIndexed{i,title->
+                Surface({when(i){0->openFile();1->s.dialog="github";else->join()}},Modifier.weight(1f),
+                    shape=RoundedCornerShape(topStart=10.dp,topEnd=10.dp,bottomStart=if(i==0)26.dp else 10.dp,bottomEnd=if(i==2)26.dp else 10.dp),
+                    color=if(i==2)colors.secondaryContainer else colors.surfaceContainerHigh){
+                    Column(Modifier.padding(vertical=15.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                        when(i){
+                            0->Icon(icons.FolderOpen,null,Modifier.size(25.dp))
+                            1->Logo("github",25.dp)
+                            else->Icon(icons.Group,null,Modifier.size(25.dp),tint=colors.primary)
+                        }
+                        Text(title,Modifier.padding(top=6.dp),fontSize=14.sp,fontWeight=FontWeight.Medium)
                     }
                 }
             }
@@ -174,11 +183,14 @@ private val symbols=listOf(icons.Folder,icons.AutoAwesome,icons.Extension,icons.
         Row(Modifier.then(if(first)Modifier.background(Brush.linearGradient(listOf(color.copy(.16f),color.copy(.02f))))else Modifier)
             .padding(start=16.dp,end=3.dp,top=if(s.look.dense)8.dp else if(first)22.dp else 13.dp,bottom=if(s.look.dense)8.dp else if(first)22.dp else 13.dp),
             verticalAlignment=Alignment.CenterVertically){
-            Logo(lang,if(first)40.dp else 32.dp)
+            Box(Modifier.size(if(first)56.dp else 46.dp).background(colors.surfaceContainer,RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
+                Logo(lang,if(first)32.dp else 27.dp)
+            }
             Column(Modifier.padding(start=15.dp).weight(1f)){
                 Text(dir.name,fontSize=if(first)21.sp else 17.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
-                Spacer(Modifier.height(3.dp))
-                Text(if(first)"$name  ·  $last" else "$name  ·  $updated",fontSize=13.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                if(first)Text("$name  /  ${files.size} файл.",fontSize=12.sp,color=colors.primary,fontWeight=FontWeight.Medium)
+                Text(if(first)last else "$name  ·  $updated",fontSize=13.sp,color=Muted,maxLines=1,overflow=TextOverflow.Ellipsis)
             }
             Glyph(icons.MoreVert,"Проект ${dir.name}"){s.selected=dir;s.dialog="manage"}
         }
@@ -186,6 +198,8 @@ private val symbols=listOf(icons.Folder,icons.AutoAwesome,icons.Extension,icons.
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun Home(s:Session){
+    var together by remember{mutableStateOf(false)}
+    if(together)Together(s,null){together=false}
     var query by remember{mutableStateOf("")}
     var search by remember{mutableStateOf(false)}
     var reverse by remember{mutableStateOf(false)}
@@ -210,6 +224,9 @@ private val symbols=listOf(icons.Folder,icons.AutoAwesome,icons.Extension,icons.
         Row(Modifier.fillMaxWidth().padding(start=20.dp,end=10.dp,top=7.dp,bottom=4.dp).height(48.dp),verticalAlignment=Alignment.CenterVertically){
             Image(painterResource(R.drawable.mark),"Axon",Modifier.size(34.dp))
             Text("Axon IDE",Modifier.weight(1f).padding(start=10.dp),fontSize=21.sp,fontWeight=FontWeight.Bold,letterSpacing=(-.5).sp)
+            if(s.page==0 && s.list.isNotEmpty())Surface(color=colors.surfaceContainer,shape=CircleShape){
+                Text(s.list.size.toString(),Modifier.padding(horizontal=11.dp,vertical=5.dp),fontFamily=mono,color=colors.primary)
+            }
             if(s.release!=null)Glyph(icons.SystemUpdate,"Обновить"){s.dialog="update"}
             if(s.page==0 && s.list.isNotEmpty())Glyph(if(search)icons.Close else icons.Search,"Поиск"){search=!search;query=""}
             if(s.page==2)Glyph(icons.MenuBook,"Документация"){s.dialog="docs"}
@@ -227,30 +244,20 @@ private val symbols=listOf(icons.Folder,icons.AutoAwesome,icons.Extension,icons.
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
                 item{
                     Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.padding(top=8.dp,bottom=6.dp)){
-                        Text(titles[page],Modifier.weight(1f),fontSize=32.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp)
+                        Text(titles[page],Modifier.weight(1f),fontSize=36.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1.2).sp)
                         if(page==0 && s.list.size>1)Glyph(Icons.AutoMirrored.Rounded.Sort,"Порядок"){reverse=!reverse}
                     }
                 }
                 when(page){
-                    0->if(empty)item{EmptyProjects(s,openFile)}else{
-                        item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            Button({s.dialog="create"},Modifier.weight(1f).height(56.dp),shape=curve,contentPadding=PaddingValues(4.dp)){
-                                Icon(icons.Add,null);Text(" Новый проект",fontWeight=FontWeight.Bold,fontSize=16.sp)
-                            }
-                            Surface(openFile,Modifier.size(56.dp),shape=curve,color=colors.surfaceContainer){
-                                Box(contentAlignment=Alignment.Center){Icon(icons.FolderOpen,"Открыть файл или ZIP")}
-                            }
-                            Surface({s.dialog="github"},Modifier.size(56.dp),shape=curve,color=colors.surfaceContainer){
-                                Box(contentAlignment=Alignment.Center){Logo("github",26.dp,"GitHub")}
-                            }
-                        }}
+                    0->{
+                        item{StartProjects(s,openFile){together=true}}
                         if(search)item{Field("Имя проекта",query){query=it}}
-                        val pinned=!search && !reverse
+                        val pinned=!empty && !search && !reverse
                         if(pinned){
-                            item {Text("Продолжить",Modifier.padding(top=12.dp),fontSize=19.sp,fontWeight=FontWeight.SemiBold)}
+                            item {Text("Продолжить",Modifier.padding(top=16.dp,bottom=3.dp),fontSize=21.sp,fontWeight=FontWeight.SemiBold)}
                             val first=s.list.first()
                             item(key=first.path){ProjectLine(s,first,true,Modifier.animateItem())}
-                            if(s.list.size>1)item{Text("Остальные проекты",Modifier.padding(top=13.dp),fontSize=19.sp,fontWeight=FontWeight.SemiBold)}
+                            if(s.list.size>1)item{Text("Недавние",Modifier.padding(top=13.dp),fontSize=19.sp,fontWeight=FontWeight.SemiBold)}
                         }
                         val rows=s.list.drop(if(pinned)1 else 0).filter{it.name.contains(query,true)}.let{if(reverse)it.reversed() else it}
                         if(rows.isEmpty() && search)item{Sub("Проектов с таким названием нет")}

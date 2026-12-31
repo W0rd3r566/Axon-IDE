@@ -26,3 +26,10 @@ for(const svg of fs.readdirSync('devicon').filter(f=>f.endsWith('.svg'))){
 }
 fs.appendFileSync(dir+'licenses.txt',"\n\nDevicon 2.17.0 • https://github.com/devicons/devicon\n"+fs.readFileSync('devicon/LICENSE','utf8'))
 fs.appendFileSync(dir+'licenses.txt',"\n\n"+fs.readFileSync('../app/src/main/assets/google-sans-ofl.txt','utf8'))
+fs.mkdirSync(dir+'providers',{recursive:true})
+for(const id of 'openai claude gemini deepseek qwen grok meta mistral cohere kimi ollama perplexity microsoft minimax nvidia zai'.split(' ')){
+  const file='node_modules/@lobehub/icons-static-svg/icons/'+id
+  const svg=fs.readFileSync(fs.existsSync(file+'-color.svg')?file+'-color.svg':file+'.svg','utf8').replaceAll("currentColor","#13151c")
+  fs.writeFileSync(dir+'providers/'+id+'.png',new Resvg(svg,{fitTo:{mode:'width',value:96}}).render().asPng())
+}
+fs.appendFileSync(dir+"licenses.txt","\nLobe Icons • https://github.com/lobehub/lobe-icons\n"+fs.readFileSync("lobe-license.txt","utf8"))
