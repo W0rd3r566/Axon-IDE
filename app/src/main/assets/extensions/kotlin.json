@@ -28,11 +28,6 @@
       "body": "@Composable\nfun ${1:Screen}() {\n\t${2}\n}"
     },
     {
-      "ext": "kt",
-      "label": "println",
-      "body": "println(${1:value})"
-    },
-    {
       "label": "println",
       "ext": "kt",
       "body": "println(${1})"

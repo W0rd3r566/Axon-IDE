@@ -1,0 +1,23 @@
+{
+  "id": "community.pytest",
+  "name": "Pytest",
+  "description": "Тесты и фикстуры для Python.",
+  "version": "1.0.0",
+  "snippets": [
+    {
+      "label": "test",
+      "ext": "py",
+      "body": "def test_${1:name}():\n\tassert ${2:condition}"
+    },
+    {
+      "label": "fixture",
+      "ext": "py",
+      "body": "@pytest.fixture\ndef ${1:name}():\n\treturn ${2:value}"
+    },
+    {
+      "label": "raises",
+      "ext": "py",
+      "body": "with pytest.raises(${1:ValueError}):\n\t${2}"
+    }
+  ]
+}

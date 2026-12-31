@@ -1,7 +1,7 @@
 import {lenses,preview,discard,apply} from "./plugins.js"
 import {basicSetup} from "codemirror"
 import {EditorSelection,EditorState} from "@codemirror/state"
-import {EditorView,keymap} from "@codemirror/view"
+import {EditorView,keymap,Decoration,ViewPlugin} from "@codemirror/view"
 import {selectNextOccurrence} from "@codemirror/search"
 import {foldAll,unfoldAll} from "@codemirror/language"
 import {undo,redo,cursorCharLeft,cursorCharRight,indentWithTab,insertNewlineAndIndent} from "@codemirror/commands"
@@ -35,6 +35,22 @@ function mode(ext){
   if(streams[ext])return StreamLanguage.define(streams[ext])
   return languages[ext]?.()||[]
 }
+const rails=ViewPlugin.fromClass(class{
+  constructor(v){this.draw(v)}
+  update(u){if(u.docChanged||u.viewportChanged)this.draw(u.view)}
+  draw(v){
+    const marks=[]
+    for(const {from,to} of v.visibleRanges){
+      const text=v.state.sliceDoc(from,to)
+      for(const m of text.matchAll(/^[ \t]+|[(){}[\]]/gm)){
+        const pos=from+m.index
+        const style=/^\s/.test(m[0])?"background:repeating-linear-gradient(90deg,var(--selection) 0 1px,transparent 1px "+v.state.tabSize+"ch)":"color:var(--"+({"(":"type",")":"type","[":"string","]":"string","{":"keyword","}":"keyword"})[m[0]]+")"
+        marks.push(Decoration.mark({attributes:{style}}).range(pos,pos+m[0].length))
+      }
+    }
+    this.marks=Decoration.set(marks)
+  }
+},{decorations:x=>x.marks})
 const theme=EditorView.theme({
   "&":{background:"var(--bg)",color:"var(--fg)"},
   ".cm-gutters":{display:"var(--gutter)",backgroundColor:"var(--bg)",color:"var(--comment)",borderRight:"1px solid var(--active)"},
@@ -63,6 +79,7 @@ let view, current, timer
 const states=new Map()
 function push(){clearTimeout(timer);Axon.save(current,view.state.doc.toString())}
 function load(path, text, opts){
+  document.querySelector("aside")?.remove()
   discard()
   if(view){
     push()
@@ -81,19 +98,21 @@ function load(path, text, opts){
   const alias=({jsx:"js",ts:"js",tsx:"js",mjs:"js",htm:"html",kts:"kt",hpp:"cpp",h:"c"})[ext]||ext
   let snippets=(opts.snippets||[]).filter(s=>s.ext===ext||s.ext===alias||s.ext==="*")
     .map(s=>snippetCompletion(s.body,{label:s.label,type:"snippet",boost:50,detail:s.body.endsWith(")")?"( )":s.ext}))
-  const state=states.get(path)||EditorState.create({doc:text,extensions:[
-    basicSetup,lenses(opts),mode(ext),theme,syntaxHighlighting(syntax),keymap.of([indentWithTab]),
-    EditorState.tabSize.of(opts.tab||2),indentUnit.of(" ".repeat(opts.tab||2)), opts.wrap?EditorView.lineWrapping:[],
-    autocompletion({activateOnTypingDelay:60,activateOnTyping:opts.complete,defaultKeymap:true}),
-    EditorState.languageData.of(()=>[{autocomplete:completeAnyWord},...(snippets.length?[{autocomplete:ctx=>{
+  const sources=[{autocomplete:completeAnyWord},...(snippets.length?[{autocomplete:ctx=>{
       const match=ctx.matchBefore(/[a-zA-Z_][\w.:!-]*/)
       if(!match&&!ctx.explicit)return null
       const token=match?.text||""
       const qualified=snippets.some(s=>s.label.toLowerCase().startsWith(token.toLowerCase()))
       const part=qualified?token:token.split(/[.:]/).pop()
       return {from:ctx.pos-part.length,options:snippets.filter(s=>s.label.toLowerCase().startsWith(part.toLowerCase()))}
-    }}]:[])]),
+    }}]:[])]
+  const state=states.get(path)||EditorState.create({doc:text,extensions:[
+    basicSetup,opts.rails?rails:[],lenses(opts),mode(ext),theme,syntaxHighlighting(syntax),keymap.of([indentWithTab]),
+    EditorState.tabSize.of(opts.tab||2),indentUnit.of(" ".repeat(opts.tab||2)), opts.wrap?EditorView.lineWrapping:[],
+    autocompletion({activateOnTypingDelay:60,activateOnTyping:opts.complete,defaultKeymap:true}),
+    EditorState.languageData.of(()=>sources),
     EditorView.updateListener.of(u=>{
+      if(u.docChanged||u.viewportChanged)overview()
       if(u.docChanged){clearTimeout(timer);timer=setTimeout(push,180)}
       if(u.selectionSet||u.docChanged){
         const p=u.state.selection.main.head, l=u.state.doc.lineAt(p)
@@ -101,10 +120,19 @@ function load(path, text, opts){
       }
     })
   ]})
-  if(!view)view=new EditorView({state,parent:document.querySelector("#root")})
-  else view.setState(state)
+  if(view){view.contentDOM.blur();view.destroy()}
+  view=new EditorView({state,parent:document.querySelector("#root")})
+
   const pos=state.selection.main.head, line=state.doc.lineAt(pos)
   Axon.position(line.number,pos-line.from+1)
+  map.style.display=opts.map?"block":"none"
+  view.dom.style.marginRight=opts.map?"34px":"0"
+  if(opts.font&&!document.querySelector("#custom")){
+    const sheet=document.createElement("style")
+    sheet.id="custom";sheet.textContent="@font-face{font-family:UserFont;src:url('/custom.ttf')} .cm-editor .cm-scroller{font-family:UserFont,Jet,monospace!important}"
+    document.head.append(sheet)
+  }
+  overview()
   view.requestMeasure()
   requestAnimationFrame(()=>view.requestMeasure())
 }
@@ -119,5 +147,59 @@ function command(key,value){
   if(key==="insert")view.dispatch(view.state.replaceSelection(value))
   if(key==="replace"){view.dispatch({changes:{from:0,to:view.state.doc.length,insert:value}});push()}
 }
-window.editor={measure:()=>view?.requestMeasure(),load,command,discard,preview:(id,scope,src)=>preview(view,current.split(".").pop().toLowerCase(),id,scope,src),apply:id=>{if(!apply(view,id))return false;push();return true},text:()=>view.state.doc.toString(),push,forget:path=>states.delete(path)}
+function context(){
+  const pos=view.state.selection.main.head
+  return {pos,text:view.state.sliceDoc(Math.max(0,pos-2400),pos)+"<CURSOR>"+view.state.sliceDoc(pos,Math.min(view.state.doc.length,pos+600))}
+}
+function suggest(pos,text){
+  if(view.state.selection.main.head!==pos||!text)return
+  const snapshot=view.state.doc
+  const bar=document.createElement("aside")
+  bar.style.cssText="position:fixed;left:8px;right:8px;bottom:6px;max-height:38vh;overflow:auto;background:var(--active);border-radius:16px;padding:12px;white-space:pre-wrap;z-index:6;font:14px Jet,monospace;color:var(--string)"
+  bar.textContent=text+"\n"
+  for(const label of ["Вставить","Отмена"]){
+    const button=document.createElement("button")
+    button.textContent=label
+    button.style.cssText="padding:10px 16px;margin:6px 6px 0 0;border:none;border-radius:20px;background:var(--fg);color:var(--bg)"
+    button.onclick=()=>{
+      if(label==="Вставить"&&snapshot===view.state.doc)view.dispatch({changes:{from:pos,insert:text},selection:{anchor:pos+text.length}})
+      bar.remove();view.focus()
+    }
+    bar.append(button)
+  }
+  document.querySelector("aside")?.remove()
+  document.body.append(bar)
+}
+window.editor={context,suggest,measure:()=>view?.requestMeasure(),load,command,discard,preview:(id,scope,src)=>preview(view,current.split(".").pop().toLowerCase(),id,scope,src),apply:id=>{if(!apply(view,id))return false;push();return true},text:()=>view.state.doc.toString(),push,forget:path=>states.delete(path)}
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&view)push()})
+
+// Keep the overview outside the editable DOM. Drawing is bounded by the canvas height.
+const map=document.createElement("canvas")
+Object.assign(map.style,{position:"fixed",right:0,top:0,width:"34px",height:"100%",touchAction:"none",display:"none",zIndex:3})
+document.body.append(map)
+let frame
+function overview(){
+  if(frame||!view||map.style.display==="none")return
+  frame=requestAnimationFrame(()=>{
+    frame=0
+    const doc=view.state.doc, h=map.height=Math.max(1,map.clientHeight), w=map.width=34
+    const ctx=map.getContext("2d"), css=getComputedStyle(document.body)
+    ctx.fillStyle=css.getPropertyValue("--bg");ctx.fillRect(0,0,w,h)
+    const stride=Math.max(1,Math.ceil(doc.lines/(h/2))), step=Math.min(3,h*stride/doc.lines)
+    ctx.fillStyle=css.getPropertyValue("--comment")
+    for(let i=1;i<=doc.lines;i+=stride){
+      const str=doc.line(i).text.slice(0,82)
+      ctx.fillRect(str.search(/\S/)*.5,(i-1)/stride*step,str.trim().length*.5,1)
+    }
+    const a=doc.lineAt(view.viewport.from).number,b=doc.lineAt(view.viewport.to).number
+    ctx.globalAlpha=.32;ctx.fillStyle=css.getPropertyValue("--type")
+    ctx.fillRect(0,(a-1)/stride*step,w,(b-a+1)/stride*step)
+    map.linesPerPixel=stride/step
+  })
+}
+function navigate(e){
+  if(view)command("jump",String(Math.max(1,1+Math.floor(e.offsetY*map.linesPerPixel))))
+}
+map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);navigate(e)}
+map.onpointermove=e=>{if(map.hasPointerCapture(e.pointerId))navigate(e)}
+window.addEventListener("resize",overview)

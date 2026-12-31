@@ -130,6 +130,7 @@ class Session(val ctx:MainActivity){
         val items=JSONArray()
         extensions.active().forEach { plugin -> plugin.snippets.forEach { items.put(it) } }
         return JSONObject().put("size",size).put("black",look.mode==2).put("ink",JSONArray(look.ink)).put("numbers",look.numbers).put("tab",look.tab).put("wrap",wrap).put("complete",complete).put("snippets",items)
+            .put("map",prefs.getBoolean("map",false)).put("rails",prefs.getBoolean("rails",true)).put("font",File(ctx.filesDir,"custom.ttf").exists())
             .put("todos",extensions.on("axon.tasks")).put("swatches",extensions.on("axon.colors"))
     }
 }

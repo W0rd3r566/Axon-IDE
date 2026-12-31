@@ -57,9 +57,28 @@ import java.io.File
         var keys by remember{mutableStateOf(p.getString("symbols","").orEmpty())}
         Field("Клавиши через пробел",keys){keys=it.take(100);p.edit().putString("symbols",keys).apply()}
         Toggle("Вибрация клавиш",s.haptics){s.haptics=it;save("vibrate",it)}
-        Text("JetBrains Mono  ·  ${s.size} px")
+        var map by remember{mutableStateOf(p.getBoolean("map",false))}
+        var rails by remember{mutableStateOf(p.getBoolean("rails",true))}
+        Toggle("Мини-карта",map){map=it;save("map",it)}
+        Toggle("Отступы и цветные скобки",rails){rails=it;save("rails",it)}
+        val font=File(s.ctx.filesDir,"custom.ttf")
+        var custom by remember{mutableStateOf(font.exists())}
+        val pickFont=rememberLauncherForActivityResult(OpenDocument()){uri->
+            if(uri!=null)s.task({
+                val bytes=s.ctx.contentResolver.openInputStream(uri)!!.use{it.bounded(8000000)}
+                require(bytes.size>12 && java.nio.ByteBuffer.wrap(bytes).int==65536){"Нужен TTF"}
+
+                font.writeBytes(bytes)
+            }){custom=true}
+        }
+        Row{
+            TextButton({pickFont.launch(arrayOf("*/*"))}){Text("Загрузить TTF")}
+            if(custom)TextButton({font.delete();custom=false}){Text("Сбросить шрифт")}
+        }
+        Text((if(custom)"TTF" else "JetBrains Mono")+"  ·  ${s.size} px")
         Slider(s.size.toFloat(),{s.size=it.toInt();p.edit().putInt("size",s.size).apply()},valueRange=11f..22f,steps=10)
         }
+        if(s.settingsPage==0)ThemeFiles(s)
         if(s.settingsPage<=1)TextButton({
             s.look=Look();s.size=14;s.wrap=true;s.complete=true
             p.edit().putInt("size",14).putBoolean("wrap",true).putBoolean("complete",true).apply()
@@ -113,8 +132,8 @@ import java.io.File
         Sub("Запрос отправится на $url.")
         if(src==null)TextButton({s.settingsPage=2;s.page=3}){Text("Настроить модель и API")}
         if(src!=null){
-            Toggle("Приложить весь файл",attach){attach=it;edit=false;answer="";thread.clear()}
-            if(attach)Toggle("Предложить правку",edit){edit=it;answer=""}
+            Toggle(if(apply==null)"Приложить вывод" else "Приложить весь файл",attach){attach=it;edit=false;answer="";thread.clear()}
+            if(attach && apply!=null)Toggle("Предложить правку",edit){edit=it;answer=""}
         }
         thread.forEach{(q,a)->
             Surface(shape=curve,color=colors.primaryContainer,modifier=Modifier.align(Alignment.End)){Text(q,Modifier.padding(12.dp))}
@@ -122,7 +141,7 @@ import java.io.File
         }
         if(thread.isNotEmpty())TextButton({thread.clear();answer=""}){Text("Новый чат")}
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            listOf("Объясни код","Найди ошибки","Напиши тесты","Оптимизируй").forEach{q->
+            listOf("Объясни код","Найди ошибки","Напиши тесты","Оптимизируй","Разбери вывод и предложи исправление").forEach{q->
                 AssistChip(onClick={prompt=q;edit=false;answer=""},label={Text(q)})
             }
         }
@@ -218,5 +237,89 @@ import java.io.File
             if(file==null)Button({s.task({s.ctx.download(r)}){s.downloaded=it}},enabled=!s.loading){Text(if(s.loading)"Загрузка…" else "Скачать и проверить")}
             else Button({runCatching{s.ctx.install(file)}.onFailure(s::error)}){Text("Установить")}
         }}
+    }
+}
+
+@Composable fun ThemeFiles(s:Session){
+    val a=s.look
+    val export=rememberLauncherForActivityResult(CreateDocument("application/json")){uri->
+        if(uri!=null)s.task({
+            val data=JSONObject().put("mode",a.mode).put("accent",a.accent).put("wallpaper",a.wallpaper)
+                .put("corners",a.corners).put("dense",a.dense).put("compactDock",a.compactDock).put("speed",a.speed)
+                .put("code",a.code).put("keyword",a.codeKey).put("string",a.codeString).put("type",a.codeType)
+            s.ctx.contentResolver.openOutputStream(uri)!!.use{it.write(data.toString(2).toByteArray())}
+        }){s.toast("Тема сохранена")}
+    }
+    val load=rememberLauncherForActivityResult(OpenDocument()){uri->
+        if(uri!=null)s.task({
+            val data=JSONObject(s.ctx.contentResolver.openInputStream(uri)!!.use{it.bounded(16000)}.decodeToString())
+            fun color(k:String)=data.getString(k).removePrefix("#").also{
+                require((it.isEmpty() && k!="accent")||it.matches(Regex("[a-fA-F0-9]{6}"))){"Проверь цвет $k"}
+            }
+            a.copy(mode=data.getInt("mode").coerceIn(0,3),accent=color("accent"),wallpaper=data.optBoolean("wallpaper"),
+                corners=data.getInt("corners").coerceIn(4,28),dense=data.optBoolean("dense"),compactDock=data.optBoolean("compactDock"),
+                speed=data.optInt("speed",1).coerceIn(0,2),code=data.getInt("code").coerceIn(0,4),
+                codeKey=color("keyword"),codeString=color("string"),codeType=color("type"))
+        }){s.look=it}
+    }
+    Row{
+        TextButton({load.launch(arrayOf("*/*"))}){Text("Загрузить тему")}
+        TextButton({export.launch("axon.theme.json")}){Text("Экспорт темы")}
+    }
+}
+
+@Composable fun GitPanel(b:Buffer,close:()->Unit){
+    val s=b.s
+    val key="remote/"+b.dir.name
+    var repo by remember{mutableStateOf(s.prefs.getString(key,"").orEmpty())}
+    var branch by remember{mutableStateOf("main")}
+    var token by remember{mutableStateOf("")}
+    var message by remember{mutableStateOf("Update "+b.path)}
+    var workflow by remember{mutableStateOf("android.yml")}
+    var checked by remember(repo,branch,token){mutableStateOf<JSONObject?>(null)}
+    var output by remember{mutableStateOf("")}
+    val name=b.path
+    val path=android.net.Uri.encode(name,"/")
+    val ref=android.net.Uri.encode(branch)
+    val remote=remember(repo,branch,token){GitRemote(repo,token)}
+    Popup("GitHub",close){
+        Field("Владелец/репозиторий",repo){repo=it.trim()}
+        Field("Ветка",branch){branch=it.trim()}
+        Field("Токен на время сеанса",token,true){token=it.trim()}
+        Sub("Синхронизация одного файла · $name")
+        Row{
+            TextButton({s.task({remote.call("branches?per_page=100")}){r->
+                val items=JSONArray(r)
+                output=(0 until items.length()).joinToString(", "){items.getJSONObject(it).getString("name")}
+            }}){Text("Ветки")}
+            TextButton({s.task({remote.file(path,ref)}){r->
+                s.prefs.edit().putString(key,remote.repo).apply()
+                checked=r
+                output=if(r.has("text"))"Версия из GitHub" else "Новый файл"
+            }}){Text("Сравнить")}
+        }
+        if(output.isNotEmpty())Text(output)
+        checked?.let{data->
+            if(data.has("text")){
+                val text=data.getString("text")
+                CodeCard(text.take(3000))
+                TextButton({b.act("replace",text);close()}){Text("Pull · заменить локальный файл")}
+            }
+            Field("Коммит",message){message=it}
+            Button({
+                val local=b.dir.child(name).sourceText()
+                val body=JSONObject().put("branch",branch).put("message",message)
+                    .put("content",android.util.Base64.encodeToString(local.toByteArray(),android.util.Base64.NO_WRAP))
+                if(data.has("sha"))body.put("sha",data.getString("sha"))
+                s.task({remote.call("contents/$path","PUT",body)}){checked=null;output="Коммит отправлен"}
+            },enabled=token.isNotBlank() && message.isNotBlank() && !s.loading){Text("Commit & Push → $branch")}
+        }
+        HorizontalDivider()
+        Field("Workflow с ручным запуском",workflow){workflow=it}
+        TextButton({
+            val task=android.net.Uri.encode(workflow)
+            val payload=JSONObject().put("ref",branch)
+            s.task({remote.call("actions/workflows/$task/dispatches","POST",payload)}){output="Запрос отправлен в Actions"}
+        },enabled=token.isNotBlank() && !s.loading){Text("Запустить сборку в GitHub Actions")}
     }
 }

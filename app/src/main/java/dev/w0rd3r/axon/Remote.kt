@@ -151,3 +151,34 @@ fun Context.install(file:File){
     startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
 }
+
+class GitRemote(val repo:String,private val token:String){
+    fun call(route:String,method:String="GET",body:JSONObject?=null,missing:Boolean=false):String{
+        require(repo.matches(Regex("[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+")) && repo.substringAfter('/') !in setOf(".","..")){"Укажи владельца и репозиторий"}
+        val c=connect("https://api.github.com/repos/$repo/$route")
+        try{
+            c.instanceFollowRedirects=false
+            c.requestMethod=method
+            if(token.isNotBlank())c.setRequestProperty("Authorization","Bearer $token")
+            if(body!=null){
+                c.doOutput=true
+                c.setRequestProperty("Content-Type","application/json")
+                c.outputStream.use{it.write(body.toString().toByteArray())}
+            }
+            if(missing && c.responseCode==404)return "{}"
+            check(c.responseCode in 200..299){"GitHub HTTP ${c.responseCode} • проверь ветку, права и свежесть версии"}
+            return if(c.responseCode==204)"" else c.inputStream.use{it.bounded(2000000).decodeToString()}
+        }finally{c.disconnect()}
+    }
+    fun file(path:String,ref:String):JSONObject{
+        call("branches/$ref")
+        val item=JSONObject(call("contents/$path?ref=$ref",missing=true))
+        if(item.has("sha")){
+            require(item.getString("type")=="file" && item.getString("encoding")=="base64")
+            val bytes=Base64.decode(item.getString("content"),Base64.DEFAULT)
+            require(bytes.size<=MAX_TEXT && bytes.none{it==0.toByte()})
+            item.put("text",bytes.decodeToString(throwOnInvalidSequence=true))
+        }
+        return item
+    }
+}

@@ -120,7 +120,7 @@ private val pictures=mapOf("axon.kotlin" to "kotlin","axon.python" to "python","
     }
     val view=store.all.filter{
         (filter==0 || filter==1 && store.on(it.id) || filter==2 && !it.builtIn) &&
-            (it.name+" "+it.description+" "+it.id+" "+it.commands.joinToString(" "){cmd->cmd.title}).contains(search,true)
+            (it.name+" "+it.description+" "+it.id+" "+it.snippets.joinToString(" "){sn->sn.optString("label")}+" "+it.commands.joinToString(" "){cmd->cmd.title}).contains(search,true)
     }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -136,10 +136,18 @@ private val pictures=mapOf("axon.kotlin" to "kotlin","axon.python" to "python","
         }
         OutlinedTextField(search,{search=it},Modifier.fillMaxWidth(),placeholder={Text("Поиск расширений")},leadingIcon={Icon(icons.Search,null)},
             trailingIcon={if(search.isNotBlank())Glyph(icons.Close,"Очистить"){search=""}},shape=curve,singleLine=true)
-        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-            listOf("Все","Включены","Мои").forEachIndexed{i,title->FilterChip(filter==i,{filter=i},{Text(title)})}
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            listOf("Все","Вкл.","Мои","Магазин").forEachIndexed{i,title->FilterChip(filter==i,{filter=i},{Text(title)})}
         }
-        if(view.isEmpty()){
+        if(filter==3){
+            listOf("slug" to "URL Slug","compose" to "Compose Layouts","pytest" to "Pytest").filter{it.second.contains(search,true)}.forEach{(id,title)->
+                OutlinedButton({
+                    s.task({get("https://raw.githubusercontent.com/$REPO/main/plugins/$id.axon.json"){parsePlugin(it.bounded(160000).decodeToString())}}){
+                        item=it;raw=it.json;note="";disclose=false;mode="review"
+                    }
+                },modifier=Modifier.fillMaxWidth()){Text(title)}
+            }
+        }else if(view.isEmpty()){
             Text(if(search.isNotEmpty())"Ничего не найдено" else "Здесь появятся твои расширения.",color=Muted)
             TextButton({s.dialog="docs"}){Text("Как написать плагин")}
         }

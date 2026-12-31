@@ -1,0 +1,17 @@
+{
+  "id": "my.slug",
+  "name": "URL Slug",
+  "description": "Превращает выделенный заголовок в адрес страницы с дефисами.",
+  "version": "1.0.0",
+  "commands": [
+    {
+      "title": "Сделать slug",
+      "scope": "selection",
+      "ext": "*",
+      "run": "return text.trim().toLowerCase().replace(/[^a-zа-яё0-9]+/gi, '-').replace(/^-+|-+$/g, '')"
+    }
+  ],
+  "snippets": [
+    {"ext":"html", "label":"link", "body":"<a href=\"/${1:slug}\">${2:Текст}</a>"}
+  ]
+}

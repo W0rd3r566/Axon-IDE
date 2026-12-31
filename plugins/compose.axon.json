@@ -1,0 +1,23 @@
+{
+  "id": "community.compose",
+  "name": "Compose Layouts",
+  "description": "Разметка экранов Jetpack Compose.",
+  "version": "1.0.0",
+  "snippets": [
+    {
+      "label": "Column",
+      "ext": "kt",
+      "body": "Column(modifier = Modifier.fillMaxWidth()) {\n\t${1}\n}"
+    },
+    {
+      "label": "Row",
+      "ext": "kt",
+      "body": "Row(verticalAlignment = Alignment.CenterVertically) {\n\t${1}\n}"
+    },
+    {
+      "label": "Scaffold",
+      "ext": "kt",
+      "body": "Scaffold { padding ->\n\tBox(Modifier.padding(padding)) { ${1} }\n}"
+    }
+  ]
+}
