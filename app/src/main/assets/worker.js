@@ -7,7 +7,7 @@ function output(...values){
   }).join(" ").slice(0,2000)})
 }
 console.log=console.error=console.warn=console.info=output
-self.onmessage=async({data:{ext,source}})=>{
+self.onmessage=async({data:{ext,source,breaks}})=>{
   try{
     if(ext==="py"){
       importScripts("generated/skulpt.min.js","generated/skulpt-stdlib.js")
@@ -22,6 +22,7 @@ self.onmessage=async({data:{ext,source}})=>{
       await Sk.misceval.asyncToPromise(()=>Sk.importMainWithBody("<stdin>",false,source,true))
     }else if(ext==="lua"){
       importScripts("generated/lua.js")
+      if(breaks)return debugLua(source,breaks)
       runLua(source)
     }else await new (Object.getPrototypeOf(async()=>{}).constructor)(source)()
     emit({done:true})

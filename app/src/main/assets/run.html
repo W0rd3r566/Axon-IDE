@@ -1,7 +1,7 @@
 <!doctype html><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{background:#101318;color:#a6f1c9;font:15px monospace;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}small{color:#9baac0}.error{color:#ffb4ab}</style>
 <body><script>
-function execute(ext,source){
+function execute(ext,source,breaks){
   document.body.replaceChildren()
   let worker = new Worker("worker.js"), count=0
   function line(text,css=""){
@@ -15,9 +15,25 @@ function execute(ext,source){
   worker.onerror=e=>finish(e.message)
   worker.onmessage=({data})=>{
     if(++count>510)return finish("Достигнут лимит вывода")
+    if(data?.stop){
+      clearTimeout(timer)
+      const controls=document.createElement("section")
+      controls.style.cssText="padding:16px;background:#1f2532;border-radius:20px;color:#cddfff"
+      const index=data.stop.line
+      controls.textContent=index+"   "+source.split("\n")[index-1]+"\n\n"+data.stop.locals.join("\n")+"\n"
+      for(const [label,step] of [["Шаг",true],["Продолжить",false]]){
+        const button=document.createElement("button")
+        button.textContent=label
+        button.style.cssText="border:0;border-radius:22px;padding:12px;margin:12px 6px 0 0;background:#b7ceff"
+        button.onclick=()=>{controls.remove();timer=setTimeout(()=>finish("Лимит выполнения 8 секунд"),8000);worker.postMessage({step})}
+        controls.append(button)
+      }
+      document.body.append(controls);controls.scrollIntoView()
+      return
+    }
     if(data?.done)return finish(data.error)
     if(data?.text!==undefined)line(String(data.text).slice(0,2000))
   }
-  worker.postMessage({ext,source})
+  worker.postMessage({ext,source,breaks})
 }
 </script></body>

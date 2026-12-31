@@ -1,3 +1,4 @@
+import {tools,external,attach,inline,response,accept,format,beforeSave} from "./assist.js"
 import {lenses,preview,discard,apply} from "./plugins.js"
 import {basicSetup} from "codemirror"
 import {EditorSelection,EditorState} from "@codemirror/state"
@@ -77,7 +78,7 @@ const syntax=HighlightStyle.define([
 ])
 let view, current, timer
 const states=new Map()
-function push(){clearTimeout(timer);Axon.save(current,view.state.doc.toString())}
+function push(){clearTimeout(timer);beforeSave(view);clearTimeout(timer);Axon.save(current,view.state.doc.toString())}
 function load(path, text, opts){
   document.querySelector("aside")?.remove()
   discard()
@@ -98,7 +99,7 @@ function load(path, text, opts){
   const alias=({jsx:"js",ts:"js",tsx:"js",mjs:"js",htm:"html",kts:"kt",hpp:"cpp",h:"c"})[ext]||ext
   let snippets=(opts.snippets||[]).filter(s=>s.ext===ext||s.ext===alias||s.ext==="*")
     .map(s=>snippetCompletion(s.body,{label:s.label,type:"snippet",boost:50,detail:s.body.endsWith(")")?"( )":s.ext}))
-  const sources=[{autocomplete:completeAnyWord},...(snippets.length?[{autocomplete:ctx=>{
+  const sources=[{autocomplete:external},{autocomplete:completeFromList((opts.symbols||[]).map(label=>({label,detail:"проект",boost:15})))},{autocomplete:completeAnyWord},...(snippets.length?[{autocomplete:ctx=>{
       const match=ctx.matchBefore(/[a-zA-Z_][\w.:!-]*/)
       if(!match&&!ctx.explicit)return null
       const token=match?.text||""
@@ -107,13 +108,13 @@ function load(path, text, opts){
       return {from:ctx.pos-part.length,options:snippets.filter(s=>s.label.toLowerCase().startsWith(part.toLowerCase()))}
     }}]:[])]
   const state=states.get(path)||EditorState.create({doc:text,extensions:[
-    basicSetup,opts.rails?rails:[],lenses(opts),mode(ext),theme,syntaxHighlighting(syntax),keymap.of([indentWithTab]),
+    basicSetup,tools,opts.rails?rails:[],lenses(opts),mode(ext),theme,syntaxHighlighting(syntax),keymap.of([indentWithTab]),
     EditorState.tabSize.of(opts.tab||2),indentUnit.of(" ".repeat(opts.tab||2)), opts.wrap?EditorView.lineWrapping:[],
     autocompletion({activateOnTypingDelay:60,activateOnTyping:opts.complete,defaultKeymap:true}),
     EditorState.languageData.of(()=>sources),
     EditorView.updateListener.of(u=>{
       if(u.docChanged||u.viewportChanged)overview()
-      if(u.docChanged){clearTimeout(timer);timer=setTimeout(push,180)}
+      if(u.docChanged){clearTimeout(timer);timer=setTimeout(()=>Axon.save(current,view.state.doc.toString()),180)}
       if(u.selectionSet||u.docChanged){
         const p=u.state.selection.main.head, l=u.state.doc.lineAt(p)
         Axon.position(l.number,p-l.from+1)
@@ -123,6 +124,8 @@ function load(path, text, opts){
   if(view){view.contentDOM.blur();view.destroy()}
   view=new EditorView({state,parent:document.querySelector("#root")})
 
+  attach(view,{...opts,ext})
+  view.dom.style.fontVariantLigatures=opts.ligatures===false?"none":"common-ligatures contextual"
   const pos=state.selection.main.head, line=state.doc.lineAt(pos)
   Axon.position(line.number,pos-line.from+1)
   map.style.display=opts.map?"block":"none"
@@ -138,6 +141,8 @@ function load(path, text, opts){
 }
 function command(key,value){
   view.focus()
+  if(key==="format"){format(view);return}
+  if(key==="insert"&&/^ +$/.test(value)&&accept(view))return
   const fn={foldAll,unfoldAll,multi:selectNextOccurrence,undo,redo,search:openSearchPanel,left:cursorCharLeft,right:cursorCharRight,complete:startCompletion,enter:insertNewlineAndIndent}[key]
   if(fn)fn(view)
   if(key==="jump"){
@@ -170,7 +175,7 @@ function suggest(pos,text){
   document.querySelector("aside")?.remove()
   document.body.append(bar)
 }
-window.editor={context,suggest,measure:()=>view?.requestMeasure(),load,command,discard,preview:(id,scope,src)=>preview(view,current.split(".").pop().toLowerCase(),id,scope,src),apply:id=>{if(!apply(view,id))return false;push();return true},text:()=>view.state.doc.toString(),push,forget:path=>states.delete(path)}
+window.editor={inline,response,context,suggest,measure:()=>view?.requestMeasure(),load,command,discard,preview:(id,scope,src)=>preview(view,current.split(".").pop().toLowerCase(),id,scope,src),apply:id=>{if(!apply(view,id))return false;push();return true},text:()=>view.state.doc.toString(),push,forget:path=>states.delete(path)}
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&view)push()})
 
 // Keep the overview outside the editable DOM. Drawing is bounded by the canvas height.

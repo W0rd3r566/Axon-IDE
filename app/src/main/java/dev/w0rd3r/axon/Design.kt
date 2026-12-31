@@ -86,6 +86,10 @@ data class Look(
         listOf("101B1B","D4E5DF","FFA579","C6E89B","6FDECC","E3C47E","9AD6F7","8CADA3","1F3532","32554F"),
         listOf("FBFAF7","222935","8C318B","16603B","1952AC","A34412","805600","5B6E86","EFEEE7","C3D9FF"),
         listOf("000000","E0E2E6","E1AEFC","81E6A6","96CAFF","FFC078","FBDF9B","969DAA","1C1F27","374861")
+        ,listOf("282A36","F8F8F2","FF79C6","F1FA8C","8BE9FD","BD93F9","50FA7B","8892BE","343746","44475A")
+        ,listOf("1A1B26","C0CAF5","BB9AF7","9ECE6A","7DCFFF","FF9E64","7AA2F7","7886B4","24283B","364A82")
+        ,listOf("2E3440","ECEFF4","81A1C1","A3BE8C","8FBCBB","B48EAD","88C0D0","8796AF","3B4252","4C566A")
+        ,listOf("282828","EBDBB2","FB4934","B8BB26","83A598","D3869B","FABD2F","A89984","3C3836","504945")
     )[code].mapIndexed{i,base->when(i){2->codeKey;3->codeString;4->codeType;else->""}.ifEmpty{base}}
 }
 val appearance=compositionLocalOf{Look()}
@@ -210,7 +214,7 @@ val Muted @Composable get()=colors.onSurfaceVariant
         }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(7.dp)){
-        listOf("Axon","Mocha","Forest","Paper","OLED").forEachIndexed{i,t->
+        codeNames.forEachIndexed{i,t->
             FilterChip(a.code==i,{s.look=a.copy(code=i,codeKey="",codeString="",codeType="")},{Text(t)})
         }
     }
@@ -223,3 +227,5 @@ val Muted @Composable get()=colors.onSurfaceVariant
     Options(listOf("2 пробела","4 пробела"),if(a.tab==2)0 else 1){s.look=a.copy(tab=2+2*it)}
 }
 
+
+val codeNames=listOf("Axon","Catppuccin Mocha","Forest","Paper","OLED","Dracula","Tokyo Night","Nord","Gruvbox")

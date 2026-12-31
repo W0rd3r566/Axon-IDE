@@ -59,6 +59,10 @@ import java.io.File
         Toggle("Вибрация клавиш",s.haptics){s.haptics=it;save("vibrate",it)}
         var map by remember{mutableStateOf(p.getBoolean("map",false))}
         var rails by remember{mutableStateOf(p.getBoolean("rails",true))}
+        var format by remember{mutableStateOf(p.getBoolean("format",false))}
+        var ligatures by remember{mutableStateOf(p.getBoolean("ligatures",true))}
+        Toggle("Лигатуры",ligatures){ligatures=it;save("ligatures",it)}
+        Toggle("Форматировать при сохранении",format){format=it;save("format",it)}
         Toggle("Мини-карта",map){map=it;save("map",it)}
         Toggle("Отступы и цветные скобки",rails){rails=it;save("rails",it)}
         val font=File(s.ctx.filesDir,"custom.ttf")
@@ -271,7 +275,7 @@ import java.io.File
             }
             a.copy(mode=data.getInt("mode").coerceIn(0,3),accent=color("accent"),wallpaper=data.optBoolean("wallpaper"),
                 corners=data.getInt("corners").coerceIn(4,28),dense=data.optBoolean("dense"),compactDock=data.optBoolean("compactDock"),
-                speed=data.optInt("speed",1).coerceIn(0,2),code=data.getInt("code").coerceIn(0,4),
+                speed=data.optInt("speed",1).coerceIn(0,2),code=data.getInt("code").coerceIn(0,8),
                 codeKey=color("keyword"),codeString=color("string"),codeType=color("type"))
         }){s.look=it}
     }

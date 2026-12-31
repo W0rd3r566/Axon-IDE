@@ -1,6 +1,7 @@
 package dev.w0rd3r.axon
 
 import android.content.*
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import android.os.*
@@ -112,6 +113,27 @@ class Buffer(val s:Session,val dir:File) {
         view.post{revision++}
     }
     val prefsKey="last/${dir.name}"
+    val tabKey="tabs/"+dir.name
+    var symbols=JSONArray()
+    var link:LanguageLink?=null
+    var prediction:Job?=null
+    var networkEpoch=0
+    var enabledAI=false
+    var server=""
+    fun options():JSONObject{
+        val opts=s.options().put("symbols",symbols).put("copilot",enabledAI).put("lsp",server.isNotEmpty())
+            .put("format",s.prefs.getBoolean("format",false)).put("ligatures",s.prefs.getBoolean("ligatures",true))
+        val code=s.prefs.getInt("palette/"+dir.name,-1)
+        if(code in 0..8)opts.put("ink",JSONArray(s.look.copy(code=code,codeKey="",codeType="",codeString="").ink))
+        else if(code == -2)s.prefs.getString("vs/"+dir.name,null)?.let{opts.put("ink",JSONArray(it))}
+        return opts
+    }
+    fun resetNetwork(){
+        networkEpoch++
+        prediction?.cancel()
+        link?.close()
+        link=null
+    }
     var taskId=0
     var command by mutableStateOf<Action?>(null)
     var result by mutableStateOf<String?>(null)
@@ -136,6 +158,36 @@ class Buffer(val s:Session,val dir:File) {
     }
     init {
         view.addJavascriptInterface(object{
+            @JavascriptInterface fun predict(id:Int,before:String,after:String){
+                view.post{
+                    if(!enabledAI || prediction?.isActive==true)return@post
+                    val endpoint=s.prefs.getString("url",ENDPOINT)!!
+                    val model=s.prefs.getString("model","gpt-4.1-mini")!!
+                    val requestPath=path
+                    val epoch=networkEpoch
+                    prediction=s.scope.launch{
+                        runCatching{
+                            withContext(Dispatchers.IO){
+                                ask(endpoint,Vault(s.prefs).read(endpoint),model,"Complete "+requestPath,before.takeLast(1600)+"<CURSOR>"+after.take(400),true,
+                                    "Supply only the rest of the line after <CURSOR>. No Markdown, no repeated prefix.")
+                            }
+                        }.onSuccess{if(epoch==networkEpoch && enabledAI)view.evaluateJavascript("editor.inline($id,"+JSONObject.quote(it)+")",null)}
+                        .onFailure{if(epoch==networkEpoch){enabledAI=false;s.error(it)}}
+                    }
+                }
+            }
+            @JavascriptInterface fun language(id:Int,text:String,line:Int,column:Int){
+                view.post{
+                    if(server.isBlank())return@post
+                    val epoch=networkEpoch
+                    runCatching{
+                        val service=link?:LanguageLink(server,path){key,list->
+                            view.post{if(epoch==networkEpoch)view.evaluateJavascript("editor.response($key,$list)",null)}
+                        }.also{link=it}
+                        service.request(id,text,line,column)
+                    }.onFailure{s.error(it);server=""}
+                }
+            }
             @JavascriptInterface fun preview(id:Int,ok:Boolean,message:String){
                 view.post{if(id==taskId){success=ok;result=message}}
             }
@@ -152,10 +204,11 @@ class Buffer(val s:Session,val dir:File) {
     fun open(name:String){
         runCatching{
             val text=dir.child(name).sourceText()
-            val js="editor.load(${JSONObject.quote(name)},${JSONObject.quote(text)},${s.options()})"
+            resetNetwork()
+            val js="editor.load(${JSONObject.quote(name)},${JSONObject.quote(text)},${options()})"
             if(name !in tabs)tabs.add(name)
             path=name
-            s.prefs.edit().putString(prefsKey,name).apply()
+            s.prefs.edit().putString(tabKey,JSONArray(tabs.toList()).toString()).putString(prefsKey,name).apply()
             view.evaluateJavascript("(()=>{"+js+";return true})()"){ok->
                 if(ok!="true")plain=true else {
                     view.postInvalidate()
@@ -179,7 +232,7 @@ class Buffer(val s:Session,val dir:File) {
         view.evaluateJavascript("editor.push()"){ if(savingError.isEmpty())next() else s.toast(savingError) }
     }
 }
-@Composable fun Output(s:Session,dir:File,name:String,close:()->Unit){
+@Composable fun Output(s:Session,dir:File,name:String,breaks:String,close:()->Unit){
     val ext=name.substringAfterLast('.').lowercase()
     val script=ext in listOf("js","lua","py","mjs")
     var diagnostic by remember{mutableStateOf("")}
@@ -190,7 +243,8 @@ class Buffer(val s:Session,val dir:File) {
         web(s,if(script)null else dir){w->
             if(script)runCatching{
                 val text=dir.child(name).sourceText()
-                w.evaluateJavascript("execute('$ext',${JSONObject.quote(text)})",null)
+                val debug=if(ext=="lua" && breaks.isNotEmpty())","+breaks else ""
+                w.evaluateJavascript("execute('$ext',${JSONObject.quote(text)}$debug)",null)
             }.onFailure(s::error)
         }.apply{
             webChromeClient=object:WebChromeClient(){
@@ -228,6 +282,7 @@ class Buffer(val s:Session,val dir:File) {
     var selected by remember{mutableStateOf("")}
     var query by remember{mutableStateOf("")}
     var panel by remember{mutableStateOf("")}
+    var debug by remember{mutableStateOf("")}
     var run by remember{mutableStateOf("")}
     var source by remember{mutableStateOf("")}
     var menu by remember{mutableStateOf(false)}
@@ -239,11 +294,15 @@ class Buffer(val s:Session,val dir:File) {
     val paths=remember(panel){dir.paths()}
     LaunchedEffect(b.ready){
         if(b.ready){
+            b.symbols=withContext(Dispatchers.IO){dir.projectWords()}
+            val old=JSONArray(s.prefs.getString(b.tabKey,"[]")?:"[]")
+            b.tabs.clear()
+            for(i in 0 until old.length())old.optString(i).takeIf{it in paths && it !in b.tabs}?.let{b.tabs.add(it)}
             val name=s.prefs.getString(b.prefsKey,null)?.takeIf{it in paths}?:paths.firstOrNull{runCatching{dir.child(it).sourceText()}.isSuccess}
             if(name!=null)b.open(name) else panel="files"
         }
     }
-    DisposableEffect(b){onDispose{b.view.stopLoading();b.view.destroy()}}
+    DisposableEffect(b){onDispose{b.resetNetwork();b.view.stopLoading();b.view.destroy()}}
     fun hide(){keyboard?.hide();b.view.clearFocus()}
     fun back(){
         when{
@@ -253,6 +312,7 @@ class Buffer(val s:Session,val dir:File) {
         }
     }
     fun launch(preview:Boolean=false){
+        debug=""
         hide()
         b.flush{
             val ext=b.path.substringAfterLast('.').lowercase()
@@ -266,6 +326,26 @@ class Buffer(val s:Session,val dir:File) {
             }
         }
     }
+    val commands=listOf("Новый файл","Найти и заменить","Отменить","Повторить","Подсказки","К проектам","Поиск по проекту","История файла","Разделить экран","Следующее совпадение","Свернуть блоки","Развернуть блоки","Простой редактор","Открыть Termux","GitHub","Настройки проекта","Форматировать","Терминал Android","Отладчик Lua","Палитра команд")
+    fun choose(i:Int){
+        menu=false;panel=""
+        when(i){
+                                    15->b.flush{panel="preferences"}
+                                    16->b.act("format")
+                                    17->b.flush{split="";panel="shell"}
+                                    18->if(b.path.endsWith(".lua")){query="";panel="debug"}else s.toast("Открой файл Lua")
+                                    19->{query="";panel="palette"}
+                                    6->b.flush{query="";panel="find"}
+                                    7->b.flush{selected="";panel="history"}
+                                    8->b.flush{panel="split"}
+                                    9->b.act("multi")
+                                    10->b.act("foldAll")
+                                    11->b.act("unfoldAll")
+                                    12->if(b.path!="")b.flush{split="";b.plain=true}
+                                    14->b.flush{panel="git"}
+                                    13->panel="termux"
+                                    0->panel="new";5->{terminal=false;b.flush{hide();s.open(null)}};else->b.act(listOf("","search","undo","redo","complete")[i])}
+    }
     BackHandler{back()}
     if(b.plain && b.path.isNotEmpty()){
         Column(Modifier.fillMaxSize()){
@@ -273,10 +353,21 @@ class Buffer(val s:Session,val dir:File) {
         }
         return
     }
-    Box(Modifier.fillMaxSize()){
+    val wide=LocalConfiguration.current.screenWidthDp>=680
+    var sidebar by remember{mutableStateOf(true)}
+    val fileList=remember(panel,b.ready,b.path){dir.paths()}
+    Row(Modifier.fillMaxSize().onPreviewKeyEvent{event->
+        val k=event.nativeKeyEvent
+        if(k.isCtrlPressed && k.isShiftPressed && k.keyCode==android.view.KeyEvent.KEYCODE_P && k.action==0){choose(19);true}else false
+    }){
+        if(wide && sidebar && split=="")Column(Modifier.width(208.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(6.dp)){
+            TextButton({panel="new"}){Text("Новый файл")}
+            ProjectTree(b,fileList){if(it!="")b.open(it)}
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()){
         Column(Modifier.fillMaxSize()){
             Row(Modifier.fillMaxWidth().height(56.dp),verticalAlignment=Alignment.CenterVertically){
-                Glyph(icons.Menu,"Файлы"){hide();panel="files"}
+                Glyph(icons.Menu,"Файлы"){hide();if(wide && split=="")sidebar=!sidebar else panel="files"}
                 Column(Modifier.weight(1f)){Text(dir.name,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Sub(displayNamesForFile(b.path))}
                 if(b.ready && b.path.isNotEmpty())Glyph(icons.Extension,"Команды плагинов"){
                     keyboard?.hide()
@@ -290,20 +381,11 @@ class Buffer(val s:Session,val dir:File) {
                 Box{
                     Glyph(icons.MoreVert,"Действия"){menu=true}
                     DropdownMenu(menu,{menu=false}){
-                        listOf("Новый файл","Найти и заменить","Отменить","Повторить","Подсказки","К проектам","Поиск по проекту","История файла","Разделить экран","Следующее совпадение","Свернуть блоки","Развернуть блоки","Простой редактор","Открыть Termux","GitHub").forEachIndexed{i,t->
+                        DropdownMenuItem({Text("Палитра команд")},{choose(19)})
+                        commands.dropLast(1).forEachIndexed{i,t->
                             DropdownMenuItem({Text(t)},{
                                 menu=false
-                                when(i){
-                                    6->b.flush{query="";panel="find"}
-                                    7->b.flush{selected="";panel="history"}
-                                    8->b.flush{panel="split"}
-                                    9->b.act("multi")
-                                    10->b.act("foldAll")
-                                    11->b.act("unfoldAll")
-                                    12->if(b.path!="")b.flush{split="";b.plain=true}
-                                    14->b.flush{panel="git"}
-                                    13->panel="termux"
-                                    0->panel="new";5->{terminal=false;b.flush{hide();s.open(null)}};else->b.act(listOf("","search","undo","redo","complete")[i])}
+                                choose(i)
                             })
                         }
                     }
@@ -316,7 +398,7 @@ class Buffer(val s:Session,val dir:File) {
                     val active=b.path==name
                     Column{
                         Row(Modifier.height(43.dp).clickable{if(!active && split!=name && !b.plain)b.open(name)}.padding(start=12.dp,end=6.dp),verticalAlignment=Alignment.CenterVertically){
-                            Logo(language(name),18.dp)
+                            Logo(s.prefs.getString("logo/"+name.substringAfterLast('.'),"")?.takeIf{it.isNotBlank()}?:language(name),18.dp)
                             Spacer(Modifier.width(6.dp))
                             Text(name.substringAfterLast('/'),fontSize=14.sp,color=if(active)colors.primary else Muted,fontWeight=FontWeight.Medium)
                             if(active && b.tabs.size>1)Icon(icons.Close,"Закрыть вкладку",Modifier.padding(start=8.dp).size(23.dp).clickable{b.flush{b.tabs.remove(name);b.open(b.tabs.last())}})
@@ -379,6 +461,10 @@ class Buffer(val s:Session,val dir:File) {
                 Sub(b.cursor)
             }
             if(terminal){
+                Row{
+                    TextButton({choose(17)}){Text("Android sh")}
+                    TextButton({choose(13)}){Text("Termux · SSH · Пакеты")}
+                }
                 Text(log,Modifier.fillMaxWidth().height(94.dp).verticalScroll(rememberScrollState()).padding(8.dp),fontFamily=mono,fontSize=13.sp,color=colors.primary)
                 Row(verticalAlignment=Alignment.CenterVertically){
                     OutlinedTextField(cmd,{cmd=it},Modifier.weight(1f),singleLine=true,prefix={Text("> ")})
@@ -401,11 +487,30 @@ class Buffer(val s:Session,val dir:File) {
         AnimatedContent(run,transitionSpec={
             if(s.look.still) EnterTransition.None togetherWith ExitTransition.None else (fadeIn()+slideInVertically{it/10}) togetherWith fadeOut()
         },label="output"){target->
-            if(target!="")Output(s,dir,target){run=""}
+            if(target!="")Output(s,dir,target,debug){run=""}
         }
+    }
     }
     val close={panel=""}
     when(panel){
+        "preferences"->ProjectOptions(b,close)
+        "shell"->LocalShell(b){
+            close();b.ready=false;b.view.loadUrl("https://editor.axon.invalid/editor.html")
+        }
+        "debug"->Popup("Lua",close){
+            Field("Номера строк через запятую",query){query=it}
+            Sub("Без точек останова выполнение приостановится на первой строке.")
+            Button({
+                val stops=query.split(",").mapNotNull{it.trim().toIntOrNull()}.filter{it>0}
+                b.flush{debug=JSONArray(stops).toString();close();hide();run=b.path}
+            }){Text("Начать отладку")}
+        }
+        "palette"->Popup("Команды",close){
+            Field("Найти команду",query){query=it}
+            commands.dropLast(1).forEachIndexed{i,name->
+                if(name.contains(query,true))TextButton({choose(i)}){Text(name)}
+            }
+        }
         "agent"->AgentPanel(b,source,close)
         "termux"->TermuxPanel(s,close)
         "git"->GitPanel(b,close)
@@ -445,12 +550,7 @@ class Buffer(val s:Session,val dir:File) {
         "extensions"->CommandPalette(b,close)
         "files"->Popup("Файлы",close){
             TextButton({panel="new"}){Icon(icons.Add,null);Text("Новый файл")}
-            paths.forEach{p->
-                Row(Modifier.fillMaxWidth().clickable{if(p!=b.path && split!=p && !b.plain)b.open(p);close()}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-                    Logo(language(p),21.dp)
-                    Text(p,Modifier.padding(start=12.dp),color=if(p==b.path)colors.primary else colors.onSurface)
-                }
-            }
+            ProjectTree(b,fileList){n->if(n!="" && n!=b.path && split!=n)b.open(n);close()}
             TextButton({close();b.flush{s.open(null)}}){Text("К проектам")}
         }
         "new"->Popup("Новый файл",close){
@@ -524,6 +624,11 @@ class Buffer(val s:Session,val dir:File) {
     Popup("Termux",close){
         Sub("Команда запустится в домашней папке Termux, за пределами проекта Axon.")
         Text("Для подключения в ~/.termux/termux.properties включи allow-external-apps=true. Выполняй только проверенные команды.")
+        Row(Modifier.horizontalScroll(rememberScrollState())){
+            listOf("SSH" to "ssh ","pip" to "python -m pip install ","npm" to "npm install ","Gradle" to "bash gradlew assembleDebug").forEach{(name,cmd)->
+                TextButton({command=cmd}){Text(name)}
+            }
+        }
         Field("Команда",command){command=it}
         TextButton({request.launch(permission)}){Text("Разрешить подключение")}
         Button({

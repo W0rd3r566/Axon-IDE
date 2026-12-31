@@ -10,8 +10,8 @@ android {
         applicationId 'dev.w0rd3r.axon'
         minSdk 29
         targetSdk 35
-        versionCode = (System.getenv('AXON_CODE') ?: '300').toInteger()
-        versionName = System.getenv('AXON_VERSION') ?: '0.3.0'
+        versionCode = (System.getenv('AXON_CODE') ?: '400').toInteger()
+        versionName = System.getenv('AXON_VERSION') ?: '0.4.0'
     }
     buildFeatures { compose true; buildConfig true }
     compileOptions {
@@ -34,6 +34,7 @@ dependencies {
     implementation 'androidx.activity:activity-compose:1.10.1'
     implementation 'androidx.compose.material3:material3'
     implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     implementation 'androidx.core:core-ktx:1.15.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
